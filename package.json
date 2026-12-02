@@ -1,0 +1,12 @@
+{
+  "name": "fps-aim-trainer",
+  "version": "1.2.0",
+  "description": "Valorant-style 3D Web FPS Aim Trainer with global leaderboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}

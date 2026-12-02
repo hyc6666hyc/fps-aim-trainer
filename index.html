@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FPS 瞄准打靶训练场</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- 顶部战绩 HUD -->
+  <header id="hud-top">
+    <div class="stat-card" id="card-mode" style="display:none;">
+      <span class="stat-label" id="stat-mode-label">竞速用时</span>
+      <span class="stat-value accent" id="stat-mode-val">0.00s</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label" id="label-kills">击杀 KILLS</span>
+      <span class="stat-value" id="stat-kills">0</span>
+    </div>
+    <div class="stat-card" id="card-score">
+      <span class="stat-label">得分 SCORE</span>
+      <span class="stat-value accent" id="stat-score">0</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">命中率 ACC</span>
+      <span class="stat-value" id="stat-acc">0%</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">爆头率 HS%</span>
+      <span class="stat-value gold" id="stat-hs">0%</span>
+    </div>
+    <div class="stat-card" id="card-streak">
+      <span class="stat-label">连杀 STREAK</span>
+      <span class="stat-value" id="stat-streak">0</span>
+    </div>
+  </header>
+
+  <!-- 挑战模式倒计时 (3-2-1-GO) -->
+  <div id="countdown-banner">3</div>
+
+  <!-- 准星与命中反馈 -->
+  <div id="crosshair-wrap">
+    <div id="crosshair">
+      <span class="ch-line ch-top"></span>
+      <span class="ch-line ch-bottom"></span>
+      <span class="ch-line ch-left"></span>
+      <span class="ch-line ch-right"></span>
+      <span class="ch-dot"></span>
+    </div>
+    <div id="hitmarker">
+      <span class="hm-line hm-tl"></span>
+      <span class="hm-line hm-tr"></span>
+      <span class="hm-line hm-bl"></span>
+      <span class="hm-line hm-br"></span>
+    </div>
+  </div>
+
+  <!-- 飘字反馈层 -->
+  <div id="floating-layer"></div>
+
+  <!-- 灵敏度实时调节提示 -->
+  <div id="sens-toast">灵敏度 1.00</div>
+
+  <!-- 无畏契约风格击杀勋章 -->
+  <div id="kill-banner">
+    <div class="kb-ring"></div>
+    <div class="kb-core" id="kb-icon">✦</div>
+    <div class="kb-label" id="kb-label">HEADSHOT</div>
+  </div>
+
+  <!-- 右下角武器状态 -->
+  <div id="hud-weapon">
+    <div class="weapon-name">VANDAL-X 战术步枪</div>
+    <div class="weapon-ammo">∞ <span>/ 无限弹药</span></div>
+  </div>
+
+  <!-- 左下角操作提示 -->
+  <div id="hud-hints">
+    <span><kbd>WASD</kbd> 移动</span>
+    <span><kbd>Shift</kbd> 静步</span>
+    <span><kbd>Ctrl</kbd>/<kbd>C</kbd> 蹲下</span>
+    <span><kbd>左键</kbd> 开火</span>
+    <span><kbd>[</kbd><kbd>]</kbd> 灵敏度</span>
+    <span><kbd>R</kbd> 重开</span>
+    <span><kbd>ESC</kbd> 菜单</span>
+  </div>
+
+  <!-- 开始 / 暂停菜单覆盖层（左：模式与设置，右：实时排行榜） -->
+  <div id="overlay">
+    <div class="menu-shell">
+      <div class="panel">
+        <div class="panel-badge">VALORANT STYLE · FPS 打靶训练</div>
+        <h1 class="panel-title">瞄准打靶训练场</h1>
+        <p class="panel-subtitle">急停精准 / 移动失准 · 支持静步与下蹲 · 爆头一击秒杀</p>
+
+        <!-- 游戏模式选择 -->
+        <div class="mode-selector" id="mode-selector">
+          <button type="button" class="mode-btn active" data-mode="free">
+            <span class="mode-name">自由练习</span>
+            <span class="mode-desc">无限刷靶热手</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="speed100">
+            <span class="mode-name">100 击杀竞速</span>
+            <span class="mode-desc">消灭100个比用时</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="timed30">
+            <span class="mode-name">30 秒闪电战</span>
+            <span class="mode-desc">1秒1个共30个</span>
+          </button>
+        </div>
+
+        <div class="settings-grid">
+          <label class="setting-row">
+            <div class="setting-head">
+              <span>鼠标灵敏度 <strong id="val-sens">1.00</strong></span>
+              <input type="number" id="opt-sens-num" class="num-input" min="0.05" max="5.0" step="0.05" value="1.00" />
+            </div>
+            <input type="range" id="opt-sens" min="0.05" max="5.0" step="0.05" value="1.0" />
+          </label>
+
+          <label class="setting-row" id="row-target-count">
+            <span>自由模式靶子数量 <strong id="val-count">5</strong></span>
+            <input type="range" id="opt-count" min="1" max="8" step="1" value="5" />
+          </label>
+
+          <label class="setting-row">
+            <span>准星颜色</span>
+            <div class="color-swatches" id="opt-color">
+              <button type="button" class="swatch active" data-color="#00ff9d" style="background:#00ff9d" title="荧光绿"></button>
+              <button type="button" class="swatch" data-color="#00e5ff" style="background:#00e5ff" title="青色"></button>
+              <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="白色"></button>
+              <button type="button" class="swatch" data-color="#ff3b5c" style="background:#ff3b5c" title="红色"></button>
+              <button type="button" class="swatch" data-color="#ffd54f" style="background:#ffd54f" title="黄色"></button>
+            </div>
+          </label>
+
+          <label class="setting-row toggle-row">
+            <span>射击与命中音效</span>
+            <input type="checkbox" id="opt-sound" checked />
+          </label>
+        </div>
+
+        <div class="panel-actions">
+          <button id="btn-play" class="btn-primary">点击开始射击</button>
+          <button id="btn-reset" class="btn-secondary">重置 / 重开</button>
+        </div>
+        <div class="panel-tip">点击开始后锁定鼠标视角，按 <kbd>ESC</kbd> 释放鼠标并切换模式或调设置</div>
+      </div>
+
+      <!-- 右侧：实时排行榜 -->
+      <div class="panel lb-panel">
+        <div class="lb-header">
+          <div>
+            <div class="lb-title">🏆 玩家排行榜</div>
+            <div class="lb-sub" id="lb-source-badge">连接全服排行榜中…</div>
+          </div>
+          <button type="button" id="btn-refresh-lb" class="btn-icon" title="刷新榜单">↻</button>
+        </div>
+
+        <div class="lb-tabs" id="lb-tabs">
+          <button type="button" class="lb-tab active" data-lb="speed100">100 击杀竞速</button>
+          <button type="button" class="lb-tab" data-lb="timed30">30 秒闪电战</button>
+        </div>
+
+        <div class="lb-table-wrap">
+          <table class="lb-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>玩家</th>
+                <th id="lb-col-main">用时</th>
+                <th>爆头</th>
+                <th>命中</th>
+              </tr>
+            </thead>
+            <tbody id="lb-tbody">
+              <tr><td colspan="5" class="lb-empty">暂无记录，快来抢占榜一！</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 挑战结算与刷榜提交弹窗 -->
+  <div id="result-modal" class="hidden">
+    <div class="panel result-panel">
+      <div class="panel-badge" id="res-badge">CHALLENGE COMPLETE</div>
+      <h2 class="panel-title" id="res-title">挑战完成！</h2>
+      <div class="res-hero" id="res-hero">42.18s</div>
+
+      <div class="res-stats">
+        <div class="res-stat"><span>击杀</span><strong id="res-kills">100</strong></div>
+        <div class="res-stat"><span>爆头数</span><strong id="res-hs">78</strong></div>
+        <div class="res-stat"><span>命中率</span><strong id="res-acc">82%</strong></div>
+      </div>
+
+      <form id="submit-score-form" class="submit-box">
+        <input
+          type="text"
+          id="player-name-input"
+          maxlength="16"
+          placeholder="输入你的游戏昵称上榜（最多16字）"
+          autocomplete="nickname"
+        />
+        <button type="submit" id="btn-submit-score" class="btn-primary">提交成绩上榜</button>
+      </form>
+      <div id="submit-status" class="submit-status"></div>
+
+      <div class="panel-actions" style="margin-top:16px;">
+        <button type="button" id="btn-retry-challenge" class="btn-primary">再来一局</button>
+        <button type="button" id="btn-back-menu" class="btn-secondary">返回菜单看榜</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/three.min.js"></script>
+  <script src="assets/target-data.js"></script>
+  <script src="leaderboard.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
