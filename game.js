@@ -1748,6 +1748,10 @@
   // ==================== 输入与菜单事件 ====================
   function requestLock() {
     ensureAudio();
+    // 尝试在全屏时锁定键盘（Chrome/Edge 下可防止 Ctrl+W 蹲走误关标签页）
+    if (document.fullscreenElement && navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
+      navigator.keyboard.lock(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft']).catch(() => {});
+    }
     try {
       const result = renderer.domElement.requestPointerLock();
       if (result && typeof result.catch === 'function') {
@@ -1755,6 +1759,14 @@
       }
     } catch (_) {}
   }
+
+  // 防止在非全屏下按 Ctrl+W（蹲下+前进）直接关闭网页导致“闪退”
+  window.addEventListener('beforeunload', (e) => {
+    if (state.locked) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 
   document.addEventListener('pointerlockchange', () => {
     state.locked = document.pointerLockElement === renderer.domElement;
