@@ -1473,7 +1473,7 @@
   }
 
   function toggleScope() {
-    if (state.weapon !== 'operator' || state.equipTimer > 0) return;
+    if (state.weapon !== 'operator' || state.equipTimer > 0 || state.boltAnimTimer > 0) return;
     const next = (state.scopeLevel + 1) % 3; // 0 -> 1 (2.5x) -> 2 (5.0x) -> 0
     setScopeLevel(next);
   }
