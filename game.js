@@ -1800,9 +1800,18 @@
     state.pitch = Math.max(-Math.PI / 2 + 0.06, Math.min(Math.PI / 2 - 0.06, state.pitch));
   });
 
-  window.addEventListener('contextmenu', (e) => {
-    if (state.locked) e.preventDefault();
-  });
+  // 拦截右键默认行为与网页级鼠标手势插件（捕获阶段拦截）
+  function blockRightClick(e) {
+    if (!state.locked) return;
+    if (e.type === 'contextmenu' || e.button === 2 || (e.buttons & 2)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+  window.addEventListener('contextmenu', blockRightClick, true);
+  window.addEventListener('auxclick', blockRightClick, true);
+  window.addEventListener('pointerdown', blockRightClick, true);
+  window.addEventListener('pointerup', blockRightClick, true);
 
   window.addEventListener('mousedown', (e) => {
     if (!state.locked) return;
@@ -1810,17 +1819,23 @@
       state.mouseDown = true;
       fireWeapon();
     } else if (e.button === 2) {
+      e.preventDefault();
+      e.stopPropagation();
       if (state.weapon === 'operator') {
         toggleScope();
       } else if (state.weapon === 'knife') {
         swingKnife(true);
       }
     }
-  });
+  }, true);
 
   window.addEventListener('mouseup', (e) => {
     if (e.button === 0) state.mouseDown = false;
-  });
+    if (state.locked && e.button === 2) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
 
   window.addEventListener('wheel', (e) => {
     if (!state.locked) return;
@@ -1843,6 +1858,7 @@
       if (code === 'Digit2') switchWeapon('operator');
       if (code === 'Digit3') switchWeapon('knife');
       if (code === 'KeyQ') switchWeapon(state.prevWeapon);
+      if (code === 'KeyE' && state.weapon === 'operator') toggleScope();
       if ((code === 'KeyF' || code === 'KeyY') && state.weapon === 'knife') {
         state.knifeInspecting = !state.knifeInspecting;
         state.knifeInspectTime = 0;
