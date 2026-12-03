@@ -23,6 +23,52 @@
     timed30IntervalSec: 1.0,
   };
 
+  const WEAPONS = {
+    vandal: {
+      id: 'vandal',
+      name: 'VANDAL-X 战术步枪',
+      ammoHtml: '∞ <span>/ 无限弹药</span>',
+      runSpeed: 4.4,
+      walkSpeed: 2.35,
+      crouchSpeed: 1.85,
+      fireRateMs: 105,
+      bodyDamage: 50,
+      headDamage: 160,
+      equipTime: 0.28,
+      auto: true,
+    },
+    operator: {
+      id: 'operator',
+      name: 'OPERATOR 冥驹重狙',
+      ammoHtml: '∞ <span>/ 2.5x · 5.0x</span>',
+      runSpeed: 3.9,
+      walkSpeed: 2.05,
+      crouchSpeed: 1.65,
+      fireRateMs: 1350,
+      bodyDamage: 150,
+      headDamage: 255,
+      equipTime: 0.44,
+      auto: false,
+    },
+    knife: {
+      id: 'knife',
+      name: 'BUTTERFLY 蝴蝶刀',
+      ammoHtml: 'MELEE <span>/ F 转刀</span>',
+      runSpeed: 5.45,
+      walkSpeed: 2.85,
+      crouchSpeed: 2.25,
+      fireRateMs: 380,
+      heavyFireRateMs: 660,
+      bodyDamage: 50,
+      heavyDamage: 100,
+      range: 2.6,
+      equipTime: 0.36,
+      auto: false,
+    },
+  };
+
+  const WEAPON_ORDER = ['vandal', 'operator', 'knife'];
+
   const state = {
     mode: 'free',             // 'free' | 'speed100' | 'timed30'
     challengePhase: 'idle',   // 'idle' | 'countdown' | 'running' | 'finished'
@@ -34,6 +80,20 @@
     lastSpawnPos: null,       // 防止连续刷在同一位置
     pendingResult: null,      // 待提交成绩
     scoreSubmitted: false,
+
+    // 武器系统状态
+    weapon: 'vandal',         // 'vandal' | 'operator' | 'knife'
+    prevWeapon: 'operator',   // Q 键快速切回目标
+    scopeLevel: 0,            // 0 = 关镜, 1 = 2.5x, 2 = 5.0x
+    currentFov: 75,
+    equipTimer: 0,
+    boltAnimTimer: 0,         // 冥驹拉栓动画计时
+    knifeInspecting: false,   // 蝴蝶刀 F 检视转刀中
+    knifeInspectTime: 0,
+    knifeInspectClickAt: 0,
+    knifeSwingTimer: 0,
+    knifeSwingHeavy: false,
+    knifeFlipTimer: 0,        // 切刀瞬间开合甩刀动画
 
     locked: false,
     sensitivity: 1.0,
@@ -92,6 +152,12 @@
   const elStreak = document.getElementById('stat-streak');
   const elCrosshair = document.getElementById('crosshair');
   const elHitmarker = document.getElementById('hitmarker');
+  const sniperScope = document.getElementById('sniper-scope');
+  const scopeDot = document.getElementById('scope-dot');
+  const scopeZoom = document.getElementById('scope-zoom');
+  const weaponSlotsEl = document.getElementById('weapon-slots');
+  const hudWeaponName = document.getElementById('hud-weapon-name');
+  const hudWeaponAmmo = document.getElementById('hud-weapon-ammo');
   const floatingLayer = document.getElementById('floating-layer');
   const killBanner = document.getElementById('kill-banner');
   const kbIcon = document.getElementById('kb-icon');
@@ -405,6 +471,115 @@
     });
   }
 
+  // 冥驹重狙开火巨响 + 延迟拉栓机械声
+  function playOperatorSound() {
+    if (!state.soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+
+    // 1. 雷鸣低频炮击感
+    const sub = audioCtx.createOscillator();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(140, now);
+    sub.frequency.exponentialRampToValueAtTime(32, now + 0.24);
+    const lp = audioCtx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 340;
+    const subGain = audioCtx.createGain();
+    subGain.gain.setValueAtTime(0.55, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    sub.connect(lp).connect(subGain).connect(audioCtx.destination);
+    sub.start(now);
+    sub.stop(now + 0.30);
+
+    // 2. 高能量音爆裂响
+    const bufLen = Math.floor(audioCtx.sampleRate * 0.26);
+    const buffer = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.22));
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1800, now);
+    bp.frequency.exponentialRampToValueAtTime(220, now + 0.24);
+    bp.Q.value = 0.6;
+    const nGain = audioCtx.createGain();
+    nGain.gain.setValueAtTime(0.52, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    noise.connect(bp).connect(nGain).connect(audioCtx.destination);
+    noise.start(now);
+
+    // 3. 延迟拉栓喀嚓声（如果玩家没立刻切刀）
+    setTimeout(() => {
+      if (state.weapon === 'operator' && state.soundEnabled) {
+        playMetalClick(1150, 0.14);
+        setTimeout(() => {
+          if (state.weapon === 'operator' && state.soundEnabled) playMetalClick(1520, 0.12);
+        }, 160);
+      }
+    }, 420);
+  }
+
+  function playScopeSound(level) {
+    if (!state.soundEnabled) return;
+    playBeep(level === 0 ? 440 : level === 1 ? 780 : 960, 0.045, 0.11);
+  }
+
+  function playMetalClick(freq = 2200, vol = 0.14) {
+    if (!state.soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.65, now + 0.04);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  function playButterflyEquipSound() {
+    if (!state.soundEnabled) return;
+    playMetalClick(2350, 0.16);
+    setTimeout(() => playMetalClick(3100, 0.14), 95);
+    setTimeout(() => playMetalClick(1850, 0.18), 190);
+  }
+
+  function playKnifeSlashSound(heavy) {
+    if (!state.soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const dur = heavy ? 0.16 : 0.10;
+    const bufLen = Math.floor(audioCtx.sampleRate * dur);
+    const buffer = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      const env = Math.sin((i / bufLen) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(heavy ? 1200 : 1900, now);
+    bp.frequency.exponentialRampToValueAtTime(heavy ? 320 : 600, now + dur);
+    bp.Q.value = 1.6;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(heavy ? 0.36 : 0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(bp).connect(gain).connect(audioCtx.destination);
+    noise.start(now);
+  }
+
   // ==================== Three.js 场景初始化 ====================
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x111722);
@@ -571,7 +746,7 @@
     rangeGroup.add(line);
   });
 
-  // ==================== 第一人称 Vandal 步枪 ====================
+  // ==================== 第一人称三武器模型（步枪 / 冥驹重狙 / 蝴蝶刀） ====================
   const gunPivot = new THREE.Group();
   const gunRestPos = new THREE.Vector3(0.27, -0.25, -0.48);
   gunPivot.position.copy(gunRestPos);
@@ -580,44 +755,166 @@
   const gunDarkMat = new THREE.MeshStandardMaterial({ color: 0x1c2330, roughness: 0.4, metalness: 0.72 });
   const gunAccentMat = new THREE.MeshStandardMaterial({ color: 0x2c394d, roughness: 0.35, metalness: 0.8 });
   const gunGlowMat = new THREE.MeshBasicMaterial({ color: 0x00ff9d });
+  const opGoldMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const bladeSteelMat = new THREE.MeshStandardMaterial({ color: 0xdbe7f3, roughness: 0.18, metalness: 0.94 });
 
-  gunPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.095, 0.44), gunDarkMat));
+  // --- 1. VANDAL-X 步枪模型 ---
+  const vandalModel = new THREE.Group();
+  gunPivot.add(vandalModel);
+
+  vandalModel.add(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.095, 0.44), gunDarkMat));
 
   const rail = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.02, 0.38), gunAccentMat);
   rail.position.set(0, 0.056, -0.02);
-  gunPivot.add(rail);
+  vandalModel.add(rail);
 
   const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.07, 0.26), gunAccentMat);
   handguard.position.set(0, 0.005, -0.32);
-  gunPivot.add(handguard);
+  vandalModel.add(handguard);
 
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.26, 12), gunDarkMat);
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.015, -0.52);
-  gunPivot.add(barrel);
+  vandalModel.add(barrel);
 
   const muzzleBrake = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 10), gunAccentMat);
   muzzleBrake.rotation.x = Math.PI / 2;
   muzzleBrake.position.set(0, 0.015, -0.65);
-  gunPivot.add(muzzleBrake);
+  vandalModel.add(muzzleBrake);
 
   const mag = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.16, 0.085), gunDarkMat);
   mag.position.set(0, -0.11, -0.05);
   mag.rotation.x = 0.22;
-  gunPivot.add(mag);
+  vandalModel.add(mag);
 
   const sightBase = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.09), gunDarkMat);
   sightBase.position.set(0, 0.078, 0.03);
-  gunPivot.add(sightBase);
+  vandalModel.add(sightBase);
 
   const sightDot = new THREE.Mesh(new THREE.SphereGeometry(0.004, 8, 8), gunGlowMat);
   sightDot.position.set(0, 0.102, 0.03);
-  gunPivot.add(sightDot);
+  vandalModel.add(sightDot);
 
   const gunStripe = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.01, 0.22), gunGlowMat);
   gunStripe.position.set(0, 0.01, -0.04);
-  gunPivot.add(gunStripe);
+  vandalModel.add(gunStripe);
 
+  // --- 2. OPERATOR 冥驹重狙模型 ---
+  const operatorModel = new THREE.Group();
+  operatorModel.visible = false;
+  gunPivot.add(operatorModel);
+
+  const opBody = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.105, 0.56), gunDarkMat);
+  opBody.position.set(0, -0.005, 0.02);
+  operatorModel.add(opBody);
+
+  const opForend = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.072, 0.36), gunAccentMat);
+  opForend.position.set(0, 0.004, -0.36);
+  operatorModel.add(opForend);
+
+  const opBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.56, 12), gunDarkMat);
+  opBarrel.rotation.x = Math.PI / 2;
+  opBarrel.position.set(0, 0.02, -0.74);
+  operatorModel.add(opBarrel);
+
+  const opMuzzle = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.044, 0.095), gunAccentMat);
+  opMuzzle.position.set(0, 0.02, -1.03);
+  operatorModel.add(opMuzzle);
+
+  const opMag = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.12, 0.12), gunDarkMat);
+  opMag.position.set(0, -0.10, -0.06);
+  operatorModel.add(opMag);
+
+  // 高架瞄准镜
+  const opScopeMount1 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.028), gunDarkMat);
+  opScopeMount1.position.set(0, 0.07, -0.06);
+  operatorModel.add(opScopeMount1);
+  const opScopeMount2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.028), gunDarkMat);
+  opScopeMount2.position.set(0, 0.07, 0.10);
+  operatorModel.add(opScopeMount2);
+
+  const opScopeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.34, 16), gunDarkMat);
+  opScopeTube.rotation.x = Math.PI / 2;
+  opScopeTube.position.set(0, 0.105, 0.01);
+  operatorModel.add(opScopeTube);
+
+  const opScopeFront = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.026, 0.09, 16), gunAccentMat);
+  opScopeFront.rotation.x = Math.PI / 2;
+  opScopeFront.position.set(0, 0.105, -0.19);
+  operatorModel.add(opScopeFront);
+
+  const opScopeLens = new THREE.Mesh(new THREE.CircleGeometry(0.028, 16), opGoldMat);
+  opScopeLens.position.set(0, 0.105, -0.236);
+  opScopeLens.rotation.y = Math.PI;
+  operatorModel.add(opScopeLens);
+
+  // 可动枪栓（开火后拉栓动画）
+  const opBolt = new THREE.Group();
+  opBolt.position.set(0.05, 0.025, 0.14);
+  const boltStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.055, 8), bladeSteelMat);
+  boltStem.rotation.z = Math.PI / 2;
+  boltStem.position.x = 0.02;
+  opBolt.add(boltStem);
+  const boltKnob = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 10), gunAccentMat);
+  boltKnob.position.x = 0.05;
+  opBolt.add(boltKnob);
+  operatorModel.add(opBolt);
+
+  const opStripe = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.012, 0.38), opGoldMat);
+  opStripe.position.set(0, 0.018, -0.08);
+  operatorModel.add(opStripe);
+
+  // --- 3. BUTTERFLY 蝴蝶刀模型（3 段真实铰链：刀刃 + 安全柄 + 危险柄） ---
+  const butterflyModel = new THREE.Group();
+  butterflyModel.visible = false;
+  butterflyModel.position.set(-0.04, -0.02, 0.06);
+  gunPivot.add(butterflyModel);
+
+  const bfSpinRoot = new THREE.Group();
+  butterflyModel.add(bfSpinRoot);
+
+  // 刀刃枢轴
+  const bfBladePivot = new THREE.Group();
+  bfSpinRoot.add(bfBladePivot);
+
+  const bladeMain = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.032, 0.24), bladeSteelMat);
+  bladeMain.position.set(0, 0.004, -0.12);
+  bfBladePivot.add(bladeMain);
+
+  const bladeTip = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.075, 4), bladeSteelMat);
+  bladeTip.rotation.x = -Math.PI / 2;
+  bladeTip.rotation.z = Math.PI / 4;
+  bladeTip.scale.set(0.45, 1, 1.15);
+  bladeTip.position.set(0, 0.004, -0.275);
+  bfBladePivot.add(bladeTip);
+
+  const bladeEdgeGlow = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.005, 0.25), gunGlowMat);
+  bladeEdgeGlow.position.set(0, -0.012, -0.13);
+  bfBladePivot.add(bladeEdgeGlow);
+
+  // 安全柄（右侧铰链）
+  const bfSafeHandle = new THREE.Group();
+  bfSafeHandle.position.set(0.014, 0.012, 0.0);
+  const safeBar = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.022, 0.23), gunDarkMat);
+  safeBar.position.set(0, 0, 0.115);
+  bfSafeHandle.add(safeBar);
+  const safeTrim = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.006, 0.18), gunGlowMat);
+  safeTrim.position.set(0, 0, 0.115);
+  bfSafeHandle.add(safeTrim);
+  bfSpinRoot.add(bfSafeHandle);
+
+  // 危险柄（左侧铰链）
+  const bfBiteHandle = new THREE.Group();
+  bfBiteHandle.position.set(-0.014, -0.012, 0.0);
+  const biteBar = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.022, 0.23), gunAccentMat);
+  biteBar.position.set(0, 0, 0.115);
+  bfBiteHandle.add(biteBar);
+  const biteTrim = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.006, 0.18), opGoldMat);
+  biteTrim.position.set(0, 0, 0.115);
+  bfBiteHandle.add(biteTrim);
+  bfSpinRoot.add(bfBiteHandle);
+
+  // 枪口锚点与火光（步枪/狙共用）
   const muzzleAnchor = new THREE.Object3D();
   muzzleAnchor.position.set(0, 0.015, -0.69);
   gunPivot.add(muzzleAnchor);
@@ -1159,35 +1456,221 @@
     elStreak.textContent = state.streak;
   }
 
+  // ==================== 武器切换、开镜与蝴蝶刀机制 ====================
+  function setScopeLevel(level) {
+    if (state.weapon !== 'operator') level = 0;
+    if (state.scopeLevel === level) return;
+    state.scopeLevel = level;
+    playScopeSound(level);
+
+    const scoped = level > 0;
+    sniperScope.classList.toggle('active', scoped);
+    elCrosshair.style.opacity = scoped ? '0' : '1';
+    gunPivot.visible = !scoped;
+    if (scoped) {
+      scopeZoom.textContent = level === 1 ? '2.5x' : '5.0x';
+    }
+  }
+
+  function toggleScope() {
+    if (state.weapon !== 'operator' || state.equipTimer > 0) return;
+    const next = (state.scopeLevel + 1) % 3; // 0 -> 1 (2.5x) -> 2 (5.0x) -> 0
+    setScopeLevel(next);
+  }
+
+  function updateWeaponHud() {
+    const w = WEAPONS[state.weapon];
+    hudWeaponName.textContent = w.name;
+    hudWeaponAmmo.innerHTML = w.ammoHtml;
+    weaponSlotsEl.querySelectorAll('.w-slot').forEach((el) => {
+      el.classList.toggle('active', el.dataset.slot === state.weapon);
+    });
+  }
+
+  function switchWeapon(nextId) {
+    if (!WEAPONS[nextId] || nextId === state.weapon) return;
+    state.prevWeapon = state.weapon;
+    state.weapon = nextId;
+    setScopeLevel(0);
+    state.mouseDown = false;
+    state.sprayHeat = 0;
+    state.boltAnimTimer = 0;
+    state.knifeInspecting = false;
+    state.knifeSwingTimer = 0;
+    state.equipTimer = WEAPONS[nextId].equipTime;
+
+    vandalModel.visible = nextId === 'vandal';
+    operatorModel.visible = nextId === 'operator';
+    butterflyModel.visible = nextId === 'knife';
+    gunPivot.visible = true;
+    elCrosshair.style.opacity = '1';
+
+    if (nextId === 'operator') {
+      muzzleAnchor.position.set(0, 0.02, -1.07);
+      playMetalClick(1280, 0.14);
+    } else if (nextId === 'vandal') {
+      muzzleAnchor.position.set(0, 0.015, -0.69);
+      playMetalClick(1620, 0.12);
+    } else if (nextId === 'knife') {
+      state.knifeFlipTimer = 0.42;
+      playButterflyEquipSound();
+    }
+
+    updateWeaponHud();
+  }
+
   // ==================== 移动失准 + 连发散布 ====================
   function getCurrentSpreadRad() {
+    if (state.weapon === 'knife') return 0;
+
+    const w = WEAPONS[state.weapon];
     const speed = Math.hypot(state.velocity.x, state.velocity.z);
     let moveErr = 0;
     if (speed > CONFIG.deadzoneSpeed) {
-      const excess = (speed - CONFIG.deadzoneSpeed) / (CONFIG.runSpeed - CONFIG.deadzoneSpeed);
+      const excess = (speed - CONFIG.deadzoneSpeed) / Math.max(0.5, w.runSpeed - CONFIG.deadzoneSpeed);
       const t = Math.min(1.2, Math.max(0, excess));
-      moveErr = Math.pow(t, 1.15) * CONFIG.maxMoveSpreadRad;
+      moveErr = Math.pow(t, 1.15) * (state.weapon === 'operator' ? 0.145 : CONFIG.maxMoveSpreadRad);
       if (state.crouching) moveErr *= 0.48;
       else if (state.walking) moveErr *= 0.58;
     }
+
+    if (state.weapon === 'operator') {
+      // 冥驹：开镜静止 100% 激光精准；不开镜盲狙有较大随机散布！
+      const hipPenalty = state.scopeLevel === 0 ? 0.085 : 0;
+      return moveErr + hipPenalty;
+    }
+
     const crouchMul = state.crouching ? 0.72 : 1.0;
     const fireErr = state.sprayHeat * 0.048 * crouchMul;
     return moveErr + fireErr;
   }
 
-  // ==================== 开火与判定 ====================
+  // ==================== 开火与近战判定 ====================
   const raycaster = new THREE.Raycaster();
   const shootDir = new THREE.Vector3();
 
-  function fireWeapon() {
-    const now = performance.now();
-    if (now - state.lastFireTime < CONFIG.fireRateMs) return;
-    state.lastFireTime = now;
+  function applyHitToTarget(hit, dmg, isHeadshot, countStats, isMelee) {
+    const target = hit.object.userData.target;
+    if (countStats) {
+      state.hits++;
+      if (isHeadshot) state.headshots++;
+    }
 
-    // 倒计时期间允许试枪动画，但不计入挑战射击统计
+    target.hp -= dmg;
+    target.hitFlash = 0.13;
+    target.wobble = isHeadshot ? -0.42 : -0.22;
+
+    triggerHitmarker(isHeadshot);
+    spawnParticles(hit.point, isHeadshot ? 0xffc845 : 0x38bdf8, isHeadshot ? 20 : 10);
+
+    if (target.hp <= 0) {
+      target.alive = false;
+      state.kills++;
+      state.streak++;
+      const pts = isHeadshot ? 150 : 100;
+      state.score += pts;
+
+      if (isHeadshot) {
+        playHeadshotSound(state.streak);
+      } else {
+        playBodyHitSound();
+        playKillChime(state.streak, false);
+      }
+
+      triggerKillBanner(isHeadshot, state.streak);
+      showFloatingText(
+        hit.point.clone().add(new THREE.Vector3(0, 0.2, 0)),
+        isHeadshot ? `HEADSHOT +${pts}` : (isMelee ? `KNIFE +${pts}` : `+${pts}`),
+        isHeadshot
+      );
+
+      const idx = activeTargets.indexOf(target);
+      if (idx !== -1) activeTargets.splice(idx, 1);
+      dyingTargets.push({
+        target,
+        fallSpeed: 0,
+        knockDir: shootDir.clone().setY(0).normalize(),
+        life: 0.36,
+      });
+
+      if (state.mode === 'free') {
+        syncFreeTargets();
+      } else if (state.mode === 'speed100' && state.challengePhase === 'running') {
+        if (state.kills >= CONFIG.speed100Goal) {
+          updateHud();
+          finishChallenge();
+          return true;
+        }
+        createHumanoidTarget();
+      }
+      if (state.mode === 'timed30' && state.challengePhase === 'running' && state.timedSpawned >= CONFIG.timed30Total) {
+        updateHud();
+        finishChallenge();
+        return true;
+      }
+    } else {
+      playBodyHitSound();
+      target.hpGroup.visible = true;
+      const ratio = Math.max(0, target.hp / 100);
+      target.hpFill.scale.x = ratio;
+      target.hpFill.position.x = -(1 - ratio) * 0.29;
+      showFloatingText(hit.point.clone().add(new THREE.Vector3(0, 0.12, 0)), `${dmg}`, false);
+    }
+    return false;
+  }
+
+  function swingKnife(heavy) {
+    const now = performance.now();
+    const w = WEAPONS.knife;
+    const cd = heavy ? w.heavyFireRateMs : w.fireRateMs;
+    if (state.equipTimer > 0 || now - state.lastFireTime < cd) return;
+    state.lastFireTime = now;
+    state.knifeInspecting = false;
+    state.knifeSwingTimer = heavy ? 0.34 : 0.24;
+    state.knifeSwingHeavy = heavy;
+    playKnifeSlashSound(heavy);
+
     const countStats = state.mode === 'free' || state.challengePhase === 'running';
     if (countStats) state.shots++;
-    playShootSound();
+
+    camera.getWorldDirection(shootDir);
+    raycaster.set(camera.position, shootDir);
+    raycaster.far = w.range;
+
+    const allHitMeshes = [];
+    for (const t of activeTargets) {
+      for (const m of t.hitMeshes) allHitMeshes.push(m);
+    }
+    const hits = raycaster.intersectObjects(allHitMeshes, false);
+    raycaster.far = Infinity;
+
+    if (hits.length > 0) {
+      const hit = hits[0];
+      const isHead = hit.object.userData.hitbox === 'head';
+      const dmg = heavy ? w.heavyDamage : w.bodyDamage;
+      const ended = applyHitToTarget(hit, dmg, isHead && heavy, countStats, true);
+      if (ended) return;
+    }
+    updateHud();
+  }
+
+  function fireWeapon() {
+    if (state.weapon === 'knife') {
+      swingKnife(false);
+      return;
+    }
+
+    const now = performance.now();
+    const w = WEAPONS[state.weapon];
+    if (state.equipTimer > 0 || now - state.lastFireTime < w.fireRateMs) return;
+    state.lastFireTime = now;
+
+    const countStats = state.mode === 'free' || state.challengePhase === 'running';
+    if (countStats) state.shots++;
+
+    const isOp = state.weapon === 'operator';
+    if (isOp) playOperatorSound();
+    else playShootSound();
 
     const spreadRad = getCurrentSpreadRad();
     camera.getWorldDirection(shootDir);
@@ -1203,114 +1686,59 @@
     }
 
     raycaster.set(camera.position, shootDir);
+    raycaster.far = Infinity;
 
     const allHitMeshes = [];
     for (const t of activeTargets) {
       for (const m of t.hitMeshes) allHitMeshes.push(m);
     }
-
     const hits = raycaster.intersectObjects(allHitMeshes, false);
 
     const crouchMul = state.crouching ? 0.72 : 1.0;
-    state.gunKickZ = 0.082 * crouchMul;
-    state.gunKickRotX = 0.105 * crouchMul;
-    state.recoilPitch = Math.min(state.recoilPitch + 0.013 * crouchMul, 0.075);
-    if (state.sprayHeat > 0.25) {
-      state.recoilYaw += (Math.random() - 0.5) * 0.012 * crouchMul;
+    if (isOp) {
+      // 冥驹开火：强后坐力 + 自动关镜 + 触发拉栓动画
+      setScopeLevel(0);
+      state.boltAnimTimer = 0.85;
+      state.gunKickZ = 0.16;
+      state.gunKickRotX = 0.24;
+      state.recoilPitch = Math.min(state.recoilPitch + 0.055 * crouchMul, 0.11);
+      state.muzzleFlashTimer = 0.065;
+      muzzleFlash.scale.setScalar(1.65);
+    } else {
+      state.gunKickZ = 0.082 * crouchMul;
+      state.gunKickRotX = 0.105 * crouchMul;
+      state.recoilPitch = Math.min(state.recoilPitch + 0.013 * crouchMul, 0.075);
+      if (state.sprayHeat > 0.25) {
+        state.recoilYaw += (Math.random() - 0.5) * 0.012 * crouchMul;
+      }
+      state.sprayHeat = Math.min(1.0, state.sprayHeat + 0.26);
+      state.muzzleFlashTimer = 0.042;
+      muzzleFlash.scale.setScalar(1.0);
     }
-    state.sprayHeat = Math.min(1.0, state.sprayHeat + 0.26);
 
-    state.muzzleFlashTimer = 0.042;
     muzzleFlash.visible = true;
     muzzleFlash.rotation.z = Math.random() * Math.PI;
-    muzzleLight.intensity = 4.2;
+    muzzleLight.intensity = isOp ? 6.5 : 4.2;
 
     const muzzleWorld = new THREE.Vector3();
     muzzleAnchor.getWorldPosition(muzzleWorld);
 
     if (hits.length > 0) {
       const hit = hits[0];
-      const target = hit.object.userData.target;
       const isHeadshot = hit.object.userData.hitbox === 'head';
-
-      if (countStats) {
-        state.hits++;
-        if (isHeadshot) state.headshots++;
-      }
-
-      const dmg = isHeadshot ? CONFIG.headDamage : CONFIG.bodyDamage;
-      target.hp -= dmg;
-      target.hitFlash = 0.13;
-      target.wobble = isHeadshot ? -0.38 : -0.18;
-
-      triggerHitmarker(isHeadshot);
-      spawnTracer(muzzleWorld, hit.point, isHeadshot);
-      spawnParticles(hit.point, isHeadshot ? 0xffc845 : 0x38bdf8, isHeadshot ? 18 : 8);
-
-      if (target.hp <= 0) {
-        target.alive = false;
-        state.kills++;
-        state.streak++;
-        const pts = isHeadshot ? 150 : 100;
-        state.score += pts;
-
-        if (isHeadshot) {
-          playHeadshotSound(state.streak);
-        } else {
-          playBodyHitSound();
-          playKillChime(state.streak, false);
-        }
-
-        triggerKillBanner(isHeadshot, state.streak);
-        showFloatingText(
-          hit.point.clone().add(new THREE.Vector3(0, 0.2, 0)),
-          isHeadshot ? `HEADSHOT +${pts}` : `+${pts}`,
-          isHeadshot
-        );
-
-        const idx = activeTargets.indexOf(target);
-        if (idx !== -1) activeTargets.splice(idx, 1);
-        dyingTargets.push({
-          target,
-          fallSpeed: 0,
-          knockDir: shootDir.clone().setY(0).normalize(),
-          life: 0.36,
-        });
-
-        // 按不同模式处理补刷与结束
-        if (state.mode === 'free') {
-          syncFreeTargets();
-        } else if (state.mode === 'speed100' && state.challengePhase === 'running') {
-          if (state.kills >= CONFIG.speed100Goal) {
-            updateHud();
-            finishChallenge();
-            return;
-          }
-          createHumanoidTarget();
-        }
-        // timed30 模式由每 1 秒节拍器统一刷下一个（若刚打掉第 30 个则提前结算）
-        if (state.mode === 'timed30' && state.challengePhase === 'running' && state.timedSpawned >= CONFIG.timed30Total) {
-          updateHud();
-          finishChallenge();
-          return;
-        }
-      } else {
-        playBodyHitSound();
-        target.hpGroup.visible = true;
-        const ratio = Math.max(0, target.hp / 100);
-        target.hpFill.scale.x = ratio;
-        target.hpFill.position.x = -(1 - ratio) * 0.29;
-        showFloatingText(hit.point.clone().add(new THREE.Vector3(0, 0.12, 0)), `${dmg}`, false);
-      }
+      const dmg = isHeadshot ? w.headDamage : w.bodyDamage;
+      spawnTracer(muzzleWorld, hit.point, isHeadshot || isOp);
+      const ended = applyHitToTarget(hit, dmg, isHeadshot, countStats, false);
+      if (ended) return;
     } else {
       state.streak = 0;
       const envHits = raycaster.intersectObjects([backWall, leftWall, rightWall, floor], false);
       const endPoint = envHits.length > 0
         ? envHits[0].point
         : camera.position.clone().addScaledVector(shootDir, 45);
-      spawnTracer(muzzleWorld, endPoint, false);
+      spawnTracer(muzzleWorld, endPoint, isOp);
       if (envHits.length > 0) {
-        spawnParticles(envHits[0].point, 0x94a3b8, 4);
+        spawnParticles(envHits[0].point, isOp ? 0xffc845 : 0x94a3b8, isOp ? 8 : 4);
       }
     }
 
@@ -1340,6 +1768,7 @@
       state.mouseDown = false;
       state.crouching = false;
       state.walking = false;
+      setScopeLevel(0);
       for (const k in state.keys) state.keys[k] = false;
       if (state.challengePhase !== 'finished') {
         btnPlay.textContent = (state.challengePhase === 'running' || state.shots > 0) ? '继续射击' : '点击开始射击';
@@ -1351,21 +1780,43 @@
 
   document.addEventListener('mousemove', (e) => {
     if (!state.locked) return;
-    const scale = 0.0021 * state.sensitivity;
+    // 开镜时按 FOV 比例自动缩放灵敏度，狙击微调更丝滑
+    const fovScale = Math.tan(THREE.MathUtils.degToRad(state.currentFov * 0.5)) / Math.tan(THREE.MathUtils.degToRad(75 * 0.5));
+    const scale = 0.0021 * state.sensitivity * fovScale;
     state.yaw -= e.movementX * scale;
     state.pitch -= e.movementY * scale;
     state.pitch = Math.max(-Math.PI / 2 + 0.06, Math.min(Math.PI / 2 - 0.06, state.pitch));
   });
 
+  window.addEventListener('contextmenu', (e) => {
+    if (state.locked) e.preventDefault();
+  });
+
   window.addEventListener('mousedown', (e) => {
-    if (!state.locked || e.button !== 0) return;
-    state.mouseDown = true;
-    fireWeapon();
+    if (!state.locked) return;
+    if (e.button === 0) {
+      state.mouseDown = true;
+      fireWeapon();
+    } else if (e.button === 2) {
+      if (state.weapon === 'operator') {
+        toggleScope();
+      } else if (state.weapon === 'knife') {
+        swingKnife(true);
+      }
+    }
   });
 
   window.addEventListener('mouseup', (e) => {
     if (e.button === 0) state.mouseDown = false;
   });
+
+  window.addEventListener('wheel', (e) => {
+    if (!state.locked) return;
+    const idx = WEAPON_ORDER.indexOf(state.weapon);
+    const dir = e.deltaY > 0 ? 1 : -1;
+    const nextIdx = (idx + dir + WEAPON_ORDER.length) % WEAPON_ORDER.length;
+    switchWeapon(WEAPON_ORDER[nextIdx]);
+  }, { passive: true });
 
   window.addEventListener('keydown', (e) => {
     const code = e.code;
@@ -1376,6 +1827,16 @@
     }
     state.keys[code] = true;
     if (state.locked) {
+      if (code === 'Digit1') switchWeapon('vandal');
+      if (code === 'Digit2') switchWeapon('operator');
+      if (code === 'Digit3') switchWeapon('knife');
+      if (code === 'KeyQ') switchWeapon(state.prevWeapon);
+      if ((code === 'KeyF' || code === 'KeyY') && state.weapon === 'knife') {
+        state.knifeInspecting = !state.knifeInspecting;
+        state.knifeInspectTime = 0;
+        state.knifeInspectClickAt = 0;
+        if (state.knifeInspecting) playMetalClick(2600, 0.14);
+      }
       if (code === 'KeyR' && !e.ctrlKey) {
         if (state.mode === 'free') resetStats();
         else startChallenge();
@@ -1507,6 +1968,7 @@
   // ==================== 初始化与主循环 ====================
   loadSettings();
   updateModeHudVisibility();
+  updateWeaponHud();
   syncFreeTargets();
   updateHud();
   refreshLeaderboard('speed100');
@@ -1570,19 +2032,21 @@
       }
     }
 
-    // 1. 持续开火
-    if (state.locked && state.mouseDown) {
+    // 1. 持续开火（仅自动步枪支持按住连发）
+    if (state.locked && state.mouseDown && WEAPONS[state.weapon].auto) {
       fireWeapon();
     }
 
-    // 2. WASD 移动 + Shift 静步 + Ctrl/C 下蹲
+    // 2. WASD 移动 + Shift 静步 + Ctrl/C 下蹲（不同武器移速不同：蝴蝶刀最快、冥驹最沉）
+    const activeWep = WEAPONS[state.weapon];
     if (state.locked) {
       state.crouching = Boolean(state.keys['ControlLeft'] || state.keys['ControlRight'] || state.keys['KeyC']);
       state.walking = Boolean(state.keys['ShiftLeft'] || state.keys['ShiftRight']);
 
-      const maxSpeed = state.crouching
-        ? CONFIG.crouchSpeed
-        : (state.walking ? CONFIG.walkSpeed : CONFIG.runSpeed);
+      let maxSpeed = state.crouching
+        ? activeWep.crouchSpeed
+        : (state.walking ? activeWep.walkSpeed : activeWep.runSpeed);
+      if (state.scopeLevel > 0) maxSpeed *= 0.62; // 开镜移动更慢
 
       wishDir.set(0, 0, 0);
       forwardVec.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
@@ -1617,6 +2081,14 @@
     state.eyeHeight = THREE.MathUtils.lerp(state.eyeHeight, targetEyeY, Math.min(1, 16 * dt));
     camera.position.y = state.eyeHeight;
 
+    // 冥驹开镜 FOV 平滑切换 (75° / 30° / 15°)
+    const targetFov = state.scopeLevel === 2 ? 15 : (state.scopeLevel === 1 ? 30 : 75);
+    if (Math.abs(state.currentFov - targetFov) > 0.05) {
+      state.currentFov = THREE.MathUtils.lerp(state.currentFov, targetFov, Math.min(1, 22 * dt));
+      camera.fov = state.currentFov;
+      camera.updateProjectionMatrix();
+    }
+
     // 3. 后坐力与连发散布恢复
     state.sprayHeat = Math.max(0, state.sprayHeat - dt * 1.85);
     state.recoilPitch = THREE.MathUtils.lerp(state.recoilPitch, 0, Math.min(1, 14 * dt));
@@ -1629,31 +2101,107 @@
       Math.PI / 2 - 0.04
     );
 
-    // 4. 动态准星
+    // 4. 动态准星 & 狙击镜红点精准提示
     const spreadRad = getCurrentSpreadRad();
     const baseGap = state.crouching ? 3.5 : 4.5;
     const dynamicGap = Math.min(34, baseGap + spreadRad * 240);
     elCrosshair.style.setProperty('--gap', `${dynamicGap.toFixed(1)}px`);
 
-    // 5. 武器动画
     const speed = Math.hypot(state.velocity.x, state.velocity.z);
-    if (speed > 0.25 && state.locked) {
-      state.walkBobTime += dt * (state.crouching ? 6.5 : 9.5);
+    if (scopeDot) {
+      scopeDot.classList.toggle('inaccurate', speed > CONFIG.deadzoneSpeed);
     }
-    const bobScale = Math.min(1, speed / CONFIG.runSpeed) * (state.crouching ? 0.45 : 1.0);
+
+    // 5. 武器动画（切枪抬起、步枪/狙后坐力、冥驹拉栓、蝴蝶刀甩刀与 F 转刀）
+    if (state.equipTimer > 0) state.equipTimer = Math.max(0, state.equipTimer - dt);
+
+    if (speed > 0.25 && state.locked) {
+      state.walkBobTime += dt * (state.crouching ? 6.5 : (state.weapon === 'knife' ? 11.2 : 9.5));
+    }
+    const bobScale = Math.min(1, speed / activeWep.runSpeed) * (state.crouching ? 0.45 : 1.0);
     const bobX = Math.cos(state.walkBobTime) * 0.007 * bobScale;
     const bobY = Math.abs(Math.sin(state.walkBobTime)) * 0.009 * bobScale;
 
-    state.gunKickZ = THREE.MathUtils.lerp(state.gunKickZ, 0, Math.min(1, 18 * dt));
-    state.gunKickRotX = THREE.MathUtils.lerp(state.gunKickRotX, 0, Math.min(1, 18 * dt));
+    state.gunKickZ = THREE.MathUtils.lerp(state.gunKickZ, 0, Math.min(1, 15 * dt));
+    state.gunKickRotX = THREE.MathUtils.lerp(state.gunKickRotX, 0, Math.min(1, 15 * dt));
 
+    const equipDrop = state.equipTimer > 0 ? (state.equipTimer / activeWep.equipTime) * 0.18 : 0;
     const crouchGunOffset = state.crouching ? -0.025 : 0;
     gunPivot.position.set(
       gunRestPos.x + bobX,
-      gunRestPos.y - bobY + crouchGunOffset,
+      gunRestPos.y - bobY + crouchGunOffset - equipDrop,
       gunRestPos.z + state.gunKickZ
     );
-    gunPivot.rotation.x = state.gunKickRotX;
+    gunPivot.rotation.set(state.gunKickRotX - equipDrop * 1.4, 0, 0);
+
+    // 冥驹拉栓动画
+    if (state.boltAnimTimer > 0) {
+      state.boltAnimTimer = Math.max(0, state.boltAnimTimer - dt);
+      const p = 1 - state.boltAnimTimer / 0.85;
+      // 0.35..0.85 阶段拉栓后拉再推回
+      if (p > 0.3 && p < 0.85) {
+        const pull = Math.sin(((p - 0.3) / 0.55) * Math.PI);
+        opBolt.position.z = 0.14 + pull * 0.095;
+        opBolt.rotation.z = pull * 0.85;
+        gunPivot.rotation.z = pull * 0.16;
+      } else {
+        opBolt.position.z = 0.14;
+        opBolt.rotation.z = 0;
+      }
+    } else {
+      opBolt.position.z = 0.14;
+      opBolt.rotation.z = 0;
+    }
+
+    // 蝴蝶刀动画：切刀甩开 / 挥刀轻重击 / F 键连续检视转刀
+    if (state.weapon === 'knife') {
+      if (state.knifeFlipTimer > 0) {
+        state.knifeFlipTimer = Math.max(0, state.knifeFlipTimer - dt);
+        const t = 1 - state.knifeFlipTimer / 0.42;
+        const openAngle = Math.sin(t * Math.PI);
+        bfSpinRoot.rotation.set(openAngle * 1.2, t * Math.PI * 2, openAngle * 0.8);
+        bfSafeHandle.rotation.y = openAngle * 2.4;
+        bfBiteHandle.rotation.y = -openAngle * 2.4;
+        bfBladePivot.rotation.y = Math.sin(t * Math.PI * 2) * 0.6;
+      } else if (state.knifeSwingTimer > 0) {
+        const total = state.knifeSwingHeavy ? 0.34 : 0.24;
+        state.knifeSwingTimer = Math.max(0, state.knifeSwingTimer - dt);
+        const p = 1 - state.knifeSwingTimer / total;
+        const arc = Math.sin(p * Math.PI);
+        if (state.knifeSwingHeavy) {
+          bfSpinRoot.position.set(-arc * 0.12, arc * 0.04, -arc * 0.26);
+          bfSpinRoot.rotation.set(-arc * 0.7, arc * 0.5, -arc * 1.1);
+        } else {
+          bfSpinRoot.position.set(-arc * 0.18, -arc * 0.03, -arc * 0.14);
+          bfSpinRoot.rotation.set(arc * 0.3, arc * 1.25, arc * 0.75);
+        }
+        bfSafeHandle.rotation.y = 0;
+        bfBiteHandle.rotation.y = 0;
+        bfBladePivot.rotation.y = 0;
+      } else if (state.knifeInspecting) {
+        state.knifeInspectTime += dt;
+        const t = state.knifeInspectTime;
+        bfSpinRoot.position.set(-0.06, 0.05 + Math.sin(t * 5) * 0.02, -0.04);
+        bfSpinRoot.rotation.set(Math.sin(t * 4.5) * 0.7, t * 7.2, Math.cos(t * 4.5) * 0.9);
+        bfSafeHandle.rotation.y = Math.sin(t * 9.0) * 2.3;
+        bfBiteHandle.rotation.y = -Math.sin(t * 9.0) * 2.3;
+        bfBladePivot.rotation.y = Math.cos(t * 9.0) * 1.2;
+        if (t - state.knifeInspectClickAt > 0.34) {
+          state.knifeInspectClickAt = t;
+          playMetalClick(2100 + Math.random() * 800, 0.09);
+        }
+      } else {
+        bfSpinRoot.position.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, 16 * dt));
+        bfSpinRoot.rotation.set(
+          THREE.MathUtils.lerp(bfSpinRoot.rotation.x, 0.12, Math.min(1, 14 * dt)),
+          THREE.MathUtils.lerp(bfSpinRoot.rotation.y, -0.32, Math.min(1, 14 * dt)),
+          THREE.MathUtils.lerp(bfSpinRoot.rotation.z, 0.18, Math.min(1, 14 * dt))
+        );
+        bfSafeHandle.rotation.y = THREE.MathUtils.lerp(bfSafeHandle.rotation.y, 0, Math.min(1, 16 * dt));
+        bfBiteHandle.rotation.y = THREE.MathUtils.lerp(bfBiteHandle.rotation.y, 0, Math.min(1, 16 * dt));
+        bfBladePivot.rotation.y = THREE.MathUtils.lerp(bfBladePivot.rotation.y, 0, Math.min(1, 16 * dt));
+      }
+    }
 
     if (state.muzzleFlashTimer > 0) {
       state.muzzleFlashTimer -= dt;

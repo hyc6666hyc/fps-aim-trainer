@@ -40,6 +40,15 @@
   <!-- 挑战模式倒计时 (3-2-1-GO) -->
   <div id="countdown-banner">3</div>
 
+  <!-- 冥驹狙击镜遮罩 -->
+  <div id="sniper-scope">
+    <div class="scope-line scope-h"></div>
+    <div class="scope-line scope-v"></div>
+    <div class="scope-ring"></div>
+    <div class="scope-dot" id="scope-dot"></div>
+    <div class="scope-zoom" id="scope-zoom">2.5x</div>
+  </div>
+
   <!-- 准星与命中反馈 -->
   <div id="crosshair-wrap">
     <div id="crosshair">
@@ -70,20 +79,27 @@
     <div class="kb-label" id="kb-label">HEADSHOT</div>
   </div>
 
-  <!-- 右下角武器状态 -->
+  <!-- 右下角武器栏（3 槽位） -->
   <div id="hud-weapon">
-    <div class="weapon-name">VANDAL-X 战术步枪</div>
-    <div class="weapon-ammo">∞ <span>/ 无限弹药</span></div>
+    <div class="weapon-slots" id="weapon-slots">
+      <div class="w-slot active" data-slot="vandal"><span class="w-key">1</span><span>VANDAL-X</span></div>
+      <div class="w-slot" data-slot="operator"><span class="w-key">2</span><span>OPERATOR 冥驹</span></div>
+      <div class="w-slot" data-slot="knife"><span class="w-key">3</span><span>蝴蝶刀</span></div>
+    </div>
+    <div class="weapon-footer">
+      <div class="weapon-name" id="hud-weapon-name">VANDAL-X 战术步枪</div>
+      <div class="weapon-ammo" id="hud-weapon-ammo">∞ <span>/ 无限弹药</span></div>
+    </div>
   </div>
 
   <!-- 左下角操作提示 -->
   <div id="hud-hints">
     <span><kbd>WASD</kbd> 移动</span>
-    <span><kbd>Shift</kbd> 静步</span>
-    <span><kbd>Ctrl</kbd>/<kbd>C</kbd> 蹲下</span>
-    <span><kbd>左键</kbd> 开火</span>
+    <span><kbd>Ctrl</kbd> 蹲</span>
+    <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>/<kbd>Q</kbd> 切枪</span>
+    <span><kbd>右键</kbd> 开镜/重击</span>
+    <span><kbd>F</kbd> 蝴蝶刀转刀</span>
     <span><kbd>[</kbd><kbd>]</kbd> 灵敏度</span>
-    <span><kbd>R</kbd> 重开</span>
     <span><kbd>ESC</kbd> 菜单</span>
   </div>
 
