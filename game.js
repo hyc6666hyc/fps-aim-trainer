@@ -98,6 +98,7 @@
     locked: false,
     sensitivity: 1.0,
     targetCount: 5,
+    strafeEnabled: false,
     soundEnabled: true,
     shots: 0,
     hits: 0,
@@ -137,6 +138,7 @@
   const sensToast = document.getElementById('sens-toast');
   const optCount = document.getElementById('opt-count');
   const valCount = document.getElementById('val-count');
+  const optStrafe = document.getElementById('opt-strafe');
   const optSound = document.getElementById('opt-sound');
   const optColor = document.getElementById('opt-color');
 
@@ -199,6 +201,7 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         sensitivity: state.sensitivity,
         targetCount: state.targetCount,
+        strafeEnabled: state.strafeEnabled,
         soundEnabled: state.soundEnabled,
         crosshairColor: getComputedStyle(document.documentElement).getPropertyValue('--crosshair-color').trim(),
       }));
@@ -233,6 +236,10 @@
         state.targetCount = Math.max(1, Math.min(8, Math.round(saved.targetCount)));
         optCount.value = String(state.targetCount);
         valCount.textContent = state.targetCount;
+      }
+      if (typeof saved.strafeEnabled === 'boolean') {
+        state.strafeEnabled = saved.strafeEnabled;
+        if (optStrafe) optStrafe.checked = saved.strafeEnabled;
       }
       if (typeof saved.soundEnabled === 'boolean') {
         state.soundEnabled = saved.soundEnabled;
@@ -1231,6 +1238,10 @@
       hitFlash: 0,
       wobble: 0,
       idlePhase: Math.random() * Math.PI * 2,
+      strafeDir: Math.random() < 0.5 ? -1 : 1,
+      strafeSpeed: 2.3 + Math.random() * 1.05,
+      strafeTimer: 0.65 + Math.random() * 0.9,
+      strafePause: 0,
       alive: true,
     };
 
@@ -1973,6 +1984,13 @@
     saveSettings();
   });
 
+  if (optStrafe) {
+    optStrafe.addEventListener('change', () => {
+      state.strafeEnabled = optStrafe.checked;
+      saveSettings();
+    });
+  }
+
   optSound.addEventListener('change', () => {
     state.soundEnabled = optSound.checked;
     saveSettings();
@@ -2239,7 +2257,7 @@
       }
     }
 
-    // 6. 活跃 3D 人物动画
+    // 6. 活跃 3D 人物动画（含可选左右急停移动靶）
     for (const t of activeTargets) {
       const force = (1 - t.spawnScaleY) * 165;
       t.spawnVel = (t.spawnVel + force * dt) * Math.exp(-14 * dt);
@@ -2249,8 +2267,39 @@
       const breath = 1 + Math.sin(t.idlePhase) * 0.006;
       t.bodyPivot.scale.set(1, t.spawnScaleY * breath, 1);
 
+      // 移动靶：模拟无畏契约机器人左右横移 + 短暂急停变向
+      let strafeLean = 0;
+      if (state.strafeEnabled && state.locked) {
+        if (t.strafePause > 0) {
+          t.strafePause -= dt;
+        } else {
+          t.strafeTimer -= dt;
+          t.root.position.x += t.strafeDir * t.strafeSpeed * dt;
+          strafeLean = -t.strafeDir * 0.055;
+          // 走到边界反向
+          if (t.root.position.x <= CONFIG.spawnArea.minX) {
+            t.root.position.x = CONFIG.spawnArea.minX;
+            t.strafeDir = 1;
+            t.strafeTimer = 0.65 + Math.random() * 0.85;
+          } else if (t.root.position.x >= CONFIG.spawnArea.maxX) {
+            t.root.position.x = CONFIG.spawnArea.maxX;
+            t.strafeDir = -1;
+            t.strafeTimer = 0.65 + Math.random() * 0.85;
+          } else if (t.strafeTimer <= 0) {
+            t.strafeDir *= -1;
+            t.strafePause = 0.14 + Math.random() * 0.22; // 短暂急停
+            t.strafeTimer = 0.55 + Math.random() * 0.95;
+          }
+          // 轻微跑步起伏
+          t.bodyPivot.position.y = Math.abs(Math.sin(t.idlePhase * 3.8)) * 0.035;
+        }
+      } else {
+        t.bodyPivot.position.y = THREE.MathUtils.lerp(t.bodyPivot.position.y, 0, Math.min(1, 14 * dt));
+      }
+
       t.wobble = THREE.MathUtils.lerp(t.wobble, 0, Math.min(1, 15 * dt));
       t.bodyPivot.rotation.x = t.wobble;
+      t.bodyPivot.rotation.z = THREE.MathUtils.lerp(t.bodyPivot.rotation.z, strafeLean, Math.min(1, 12 * dt));
 
       if (t.spawnRing.material.opacity > 0.01) {
         t.spawnRing.material.opacity = Math.max(0, t.spawnRing.material.opacity - dt * 1.4);
