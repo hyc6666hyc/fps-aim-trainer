@@ -90,10 +90,12 @@
     boltAnimTimer: 0,         // 冥驹拉栓动画计时
     knifeInspecting: false,   // 蝴蝶刀 F 检视转刀中
     knifeInspectTime: 0,
-    knifeInspectClickAt: 0,
+    knifeInspectPhase: 0,
     knifeSwingTimer: 0,
     knifeSwingHeavy: false,
-    knifeFlipTimer: 0,        // 切刀瞬间开合甩刀动画
+    knifeComboAlt: false,     // 轻击左右交替连斩
+    knifeFlipTimer: 0,        // 切刀瞬间三段式开合甩刀动画
+    camRoll: 0,               // 切刀/挥刀/重狙击杀轻微镜头倾斜手感
 
     locked: false,
     sensitivity: 1.0,
@@ -536,28 +538,123 @@
     playBeep(level === 0 ? 440 : level === 1 ? 780 : 960, 0.045, 0.11);
   }
 
-  function playMetalClick(freq = 2200, vol = 0.14) {
+  // 狙击击杀专属超爽重击音效（更响、更有厚重低频 + 玻璃爆裂 + 洪亮无畏契约击杀钟鸣）
+  function playSniperKillSound(streakCount, isHeadshot) {
     if (!state.soundEnabled) return;
     ensureAudio();
     if (!audioCtx) return;
     const now = audioCtx.currentTime;
+
+    // 1. 强力重低音胸口冲击波 (Sub Drop)
+    const sub = audioCtx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(145, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.24);
+    const subGain = audioCtx.createGain();
+    subGain.gain.setValueAtTime(0.68, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    sub.connect(subGain).connect(audioCtx.destination);
+    sub.start(now);
+    sub.stop(now + 0.28);
+
+    // 2. 高能量脆裂爆击 (Crisp Shatter)
+    const cLen = Math.floor(audioCtx.sampleRate * 0.085);
+    const cBuf = audioCtx.createBuffer(1, cLen, audioCtx.sampleRate);
+    const cData = cBuf.getChannelData(0);
+    for (let i = 0; i < cLen; i++) {
+      cData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (cLen * 0.22));
+    }
+    const crunch = audioCtx.createBufferSource();
+    crunch.buffer = cBuf;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(isHeadshot ? 4200 : 3100, now);
+    bp.Q.value = 1.1;
+    const cGain = audioCtx.createGain();
+    cGain.gain.setValueAtTime(0.52, now);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    crunch.connect(bp).connect(cGain).connect(audioCtx.destination);
+    crunch.start(now);
+
+    // 3. 标志性高亮金属爆裂叮声
+    const pingFreqs = isHeadshot ? [2100, 3150, 4400] : [1680, 2520];
+    pingFreqs.forEach((f, idx) => {
+      const osc = audioCtx.createOscillator();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.94, now + 0.28);
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(idx === 0 ? 0.36 : 0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+      osc.connect(g).connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.32);
+    });
+
+    // 4. 洪亮无畏契约式连杀钟鸣和弦（随 1K->5K ACE 升调，余韵更长更爽）
+    const scale = [523.25, 587.33, 659.25, 783.99, 1046.50];
+    const step = Math.min(Math.max(1, streakCount), 5) - 1;
+    const root = scale[step];
+    const chord = step === 4 ? [0.5, 1, 1.25, 1.5, 2.0] : [0.5, 1, 1.5, 2.0];
+    const startT = now + 0.015;
+    chord.forEach((r, idx) => {
+      const osc = audioCtx.createOscillator();
+      osc.type = idx <= 1 ? 'triangle' : 'sine';
+      const delay = idx * 0.014;
+      osc.frequency.setValueAtTime(root * r, startT + delay);
+      const gain = audioCtx.createGain();
+      const peak = (isHeadshot ? 0.34 : 0.28) / (idx * 0.38 + 1);
+      const decay = step === 4 ? 0.68 : 0.48;
+      gain.gain.setValueAtTime(0.001, startT + delay);
+      gain.gain.linearRampToValueAtTime(peak, startT + delay + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, startT + delay + decay);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(startT + delay);
+      osc.stop(startT + delay + decay + 0.02);
+    });
+  }
+
+  function playMetalClick(freq = 2200, vol = 0.16, ring = false) {
+    if (!state.soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+
+    // 金属柄碰撞短脉冲
     const osc = audioCtx.createOscillator();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(freq * 0.65, now + 0.04);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.58, now + 0.038);
     const gain = audioCtx.createGain();
     gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
     osc.connect(gain).connect(audioCtx.destination);
     osc.start(now);
-    osc.stop(now + 0.05);
+    osc.stop(now + 0.048);
+
+    // 清脆高频钢刃泛音（类似无畏契约侦察/RGX蝴蝶刀锁死声）
+    if (ring) {
+      const shing = audioCtx.createOscillator();
+      shing.type = 'sine';
+      shing.frequency.setValueAtTime(freq * 1.92, now);
+      shing.frequency.exponentialRampToValueAtTime(freq * 1.68, now + 0.14);
+      const sGain = audioCtx.createGain();
+      sGain.gain.setValueAtTime(vol * 0.55, now);
+      sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      shing.connect(sGain).connect(audioCtx.destination);
+      shing.start(now);
+      shing.stop(now + 0.16);
+    }
   }
 
+  // 无畏契约蝴蝶刀经典 4 拍切刀音效：甩出 -> 翻转双击 -> 咔哒锁死带刃鸣！
   function playButterflyEquipSound() {
     if (!state.soundEnabled) return;
-    playMetalClick(2350, 0.16);
-    setTimeout(() => playMetalClick(3100, 0.14), 95);
-    setTimeout(() => playMetalClick(1850, 0.18), 190);
+    playKnifeSlashSound(false);
+    playMetalClick(2150, 0.18, false);
+    setTimeout(() => { if (state.weapon === 'knife') playMetalClick(2850, 0.17, false); }, 115);
+    setTimeout(() => { if (state.weapon === 'knife') playMetalClick(2400, 0.19, false); }, 235);
+    setTimeout(() => { if (state.weapon === 'knife') playMetalClick(3250, 0.26, true); }, 345);
   }
 
   function playKnifeSlashSound(heavy) {
@@ -1523,7 +1620,8 @@
       muzzleAnchor.position.set(0, 0.015, -0.69);
       playMetalClick(1620, 0.12);
     } else if (nextId === 'knife') {
-      state.knifeFlipTimer = 0.42;
+      state.knifeFlipTimer = 0.50;
+      state.camRoll = -0.022;
       playButterflyEquipSound();
     }
 
@@ -1581,7 +1679,10 @@
       const pts = isHeadshot ? 150 : 100;
       state.score += pts;
 
-      if (isHeadshot) {
+      if (state.weapon === 'operator') {
+        playSniperKillSound(state.streak, isHeadshot);
+        state.camRoll = (Math.random() < 0.5 ? -1 : 1) * 0.028;
+      } else if (isHeadshot) {
         playHeadshotSound(state.streak);
       } else {
         playBodyHitSound();
@@ -1637,8 +1738,10 @@
     if (state.equipTimer > 0 || now - state.lastFireTime < cd) return;
     state.lastFireTime = now;
     state.knifeInspecting = false;
-    state.knifeSwingTimer = heavy ? 0.34 : 0.24;
+    state.knifeSwingTimer = heavy ? 0.36 : 0.25;
     state.knifeSwingHeavy = heavy;
+    if (!heavy) state.knifeComboAlt = !state.knifeComboAlt;
+    state.camRoll = heavy ? 0.032 : (state.knifeComboAlt ? -0.02 : 0.02);
     playKnifeSlashSound(heavy);
 
     const countStats = state.mode === 'free' || state.challengePhase === 'running';
@@ -1873,8 +1976,8 @@
       if ((code === 'KeyF' || code === 'KeyY') && state.weapon === 'knife') {
         state.knifeInspecting = !state.knifeInspecting;
         state.knifeInspectTime = 0;
-        state.knifeInspectClickAt = 0;
-        if (state.knifeInspecting) playMetalClick(2600, 0.14);
+        state.knifeInspectPhase = 0;
+        if (state.knifeInspecting) playMetalClick(2750, 0.18, true);
       }
       if (code === 'KeyR' && !e.ctrlKey) {
         if (state.mode === 'free') resetStats();
@@ -2139,6 +2242,7 @@
     state.sprayHeat = Math.max(0, state.sprayHeat - dt * 1.85);
     state.recoilPitch = THREE.MathUtils.lerp(state.recoilPitch, 0, Math.min(1, 14 * dt));
     state.recoilYaw = THREE.MathUtils.lerp(state.recoilYaw, 0, Math.min(1, 14 * dt));
+    state.camRoll = THREE.MathUtils.lerp(state.camRoll, 0, Math.min(1, 13 * dt));
 
     camera.rotation.y = state.yaw + state.recoilYaw;
     camera.rotation.x = THREE.MathUtils.clamp(
@@ -2146,6 +2250,7 @@
       -Math.PI / 2 + 0.04,
       Math.PI / 2 - 0.04
     );
+    camera.rotation.z = state.camRoll;
 
     // 4. 动态准星 & 狙击镜红点精准提示
     const spreadRad = getCurrentSpreadRad();
@@ -2199,27 +2304,57 @@
       opBolt.rotation.z = 0;
     }
 
-    // 蝴蝶刀动画：切刀甩开 / 挥刀轻重击 / F 键连续检视转刀
+    // 蝴蝶刀动画：无畏契约三段式切刀甩开 / 左右交替连斩与重刺 / F 键节奏转刀
     if (state.weapon === 'knife') {
       if (state.knifeFlipTimer > 0) {
         state.knifeFlipTimer = Math.max(0, state.knifeFlipTimer - dt);
-        const t = 1 - state.knifeFlipTimer / 0.42;
-        const openAngle = Math.sin(t * Math.PI);
-        bfSpinRoot.rotation.set(openAngle * 1.2, t * Math.PI * 2, openAngle * 0.8);
-        bfSafeHandle.rotation.y = openAngle * 2.4;
-        bfBiteHandle.rotation.y = -openAngle * 2.4;
-        bfBladePivot.rotation.y = Math.sin(t * Math.PI * 2) * 0.6;
+        const t = 1 - state.knifeFlipTimer / 0.50; // 0 -> 1
+        if (t < 0.34) {
+          // 阶段 1：迅猛上挑甩开
+          const p = t / 0.34;
+          const ease = 1 - Math.pow(1 - p, 3);
+          bfSpinRoot.position.set(-0.04 * ease, -0.08 * (1 - ease) + 0.04 * ease, -0.05 * ease);
+          bfSpinRoot.rotation.set(ease * 0.95, ease * Math.PI * 1.1, ease * 0.75);
+          bfSafeHandle.rotation.y = ease * 2.75;
+          bfBiteHandle.rotation.y = -ease * 2.55;
+          bfBladePivot.rotation.y = ease * 0.65;
+        } else if (t < 0.72) {
+          // 阶段 2：绕指高速反转花式
+          const p = (t - 0.34) / 0.38;
+          bfSpinRoot.position.set(-0.04 + Math.sin(p * Math.PI) * 0.03, 0.04 + Math.sin(p * Math.PI) * 0.04, -0.05);
+          bfSpinRoot.rotation.set(0.95 * (1 - p), Math.PI * (1.1 + p * 0.9), 0.75 * Math.cos(p * Math.PI));
+          bfSafeHandle.rotation.y = Math.cos(p * Math.PI) * 2.65;
+          bfBiteHandle.rotation.y = -Math.cos(p * Math.PI) * 2.55;
+          bfBladePivot.rotation.y = Math.sin(p * Math.PI * 2) * 0.9;
+        } else {
+          // 阶段 3：清脆锁死回弹定格 (Snap Lock-in)
+          const p = (t - 0.72) / 0.28;
+          const snap = Math.sin(p * Math.PI) * 0.14;
+          bfSpinRoot.position.set(
+            THREE.MathUtils.lerp(-0.04, 0, p),
+            THREE.MathUtils.lerp(0.04, 0, p) + snap * 0.25,
+            THREE.MathUtils.lerp(-0.05, 0, p) - snap * 0.2
+          );
+          bfSpinRoot.rotation.set(0.12 - snap, -0.32 + snap * 0.6, 0.18 + snap * 0.8);
+          bfSafeHandle.rotation.y = THREE.MathUtils.lerp(-0.55, 0, Math.min(1, p * 1.6));
+          bfBiteHandle.rotation.y = THREE.MathUtils.lerp(0.55, 0, Math.min(1, p * 1.6));
+          bfBladePivot.rotation.y = 0;
+        }
       } else if (state.knifeSwingTimer > 0) {
-        const total = state.knifeSwingHeavy ? 0.34 : 0.24;
+        const total = state.knifeSwingHeavy ? 0.36 : 0.25;
         state.knifeSwingTimer = Math.max(0, state.knifeSwingTimer - dt);
         const p = 1 - state.knifeSwingTimer / total;
         const arc = Math.sin(p * Math.PI);
         if (state.knifeSwingHeavy) {
-          bfSpinRoot.position.set(-arc * 0.12, arc * 0.04, -arc * 0.26);
-          bfSpinRoot.rotation.set(-arc * 0.7, arc * 0.5, -arc * 1.1);
+          // 右键重击：蓄力反手猛刺
+          const thrust = p < 0.25 ? -(p / 0.25) * 0.08 : Math.sin(((p - 0.25) / 0.75) * Math.PI) * 0.32;
+          bfSpinRoot.position.set(-arc * 0.11, arc * 0.05, -thrust);
+          bfSpinRoot.rotation.set(-arc * 0.85, arc * 0.45, -arc * 1.35);
         } else {
-          bfSpinRoot.position.set(-arc * 0.18, -arc * 0.03, -arc * 0.14);
-          bfSpinRoot.rotation.set(arc * 0.3, arc * 1.25, arc * 0.75);
+          // 左键轻击：左右交替快划连斩
+          const dir = state.knifeComboAlt ? 1 : -1;
+          bfSpinRoot.position.set(-arc * 0.16 * dir - 0.04, -arc * 0.04, -arc * 0.15);
+          bfSpinRoot.rotation.set(arc * 0.38, arc * 1.35 * dir, arc * 0.95 * dir);
         }
         bfSafeHandle.rotation.y = 0;
         bfBiteHandle.rotation.y = 0;
@@ -2227,15 +2362,17 @@
       } else if (state.knifeInspecting) {
         state.knifeInspectTime += dt;
         const t = state.knifeInspectTime;
-        bfSpinRoot.position.set(-0.06, 0.05 + Math.sin(t * 5) * 0.02, -0.04);
-        bfSpinRoot.rotation.set(Math.sin(t * 4.5) * 0.7, t * 7.2, Math.cos(t * 4.5) * 0.9);
-        bfSafeHandle.rotation.y = Math.sin(t * 9.0) * 2.3;
-        bfBiteHandle.rotation.y = -Math.sin(t * 9.0) * 2.3;
-        bfBladePivot.rotation.y = Math.cos(t * 9.0) * 1.2;
-        if (t - state.knifeInspectClickAt > 0.34) {
-          state.knifeInspectClickAt = t;
-          playMetalClick(2100 + Math.random() * 800, 0.09);
+        const beat = Math.floor(t / 0.32);
+        if (beat > state.knifeInspectPhase) {
+          state.knifeInspectPhase = beat;
+          const isSnap = beat % 3 === 0;
+          playMetalClick(isSnap ? 3150 : 2250 + (beat % 2) * 450, isSnap ? 0.16 : 0.11, isSnap);
         }
+        bfSpinRoot.position.set(-0.07, 0.055 + Math.sin(t * 5.5) * 0.022, -0.05);
+        bfSpinRoot.rotation.set(Math.sin(t * 4.8) * 0.75, t * 8.4, Math.cos(t * 4.8) * 0.95);
+        bfSafeHandle.rotation.y = Math.sin(t * 9.8) * 2.5;
+        bfBiteHandle.rotation.y = -Math.sin(t * 9.8) * 2.5;
+        bfBladePivot.rotation.y = Math.cos(t * 9.8) * 1.35;
       } else {
         bfSpinRoot.position.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, 16 * dt));
         bfSpinRoot.rotation.set(
