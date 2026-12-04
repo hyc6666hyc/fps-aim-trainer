@@ -100,6 +100,8 @@
     locked: false,
     sensitivity: 1.0,
     targetCount: 5,
+    enemySkin: 'skin1',       // 'skin1' | 'skin2' | 'random'
+    mapId: 'range',           // 'range' | 'ascent' | 'bind' | 'icebox'
     strafeEnabled: false,
     soundEnabled: true,
     shots: 0,
@@ -140,6 +142,8 @@
   const sensToast = document.getElementById('sens-toast');
   const optCount = document.getElementById('opt-count');
   const valCount = document.getElementById('val-count');
+  const optMap = document.getElementById('opt-map');
+  const optSkin = document.getElementById('opt-skin');
   const optStrafe = document.getElementById('opt-strafe');
   const optSound = document.getElementById('opt-sound');
   const optColor = document.getElementById('opt-color');
@@ -203,6 +207,8 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         sensitivity: state.sensitivity,
         targetCount: state.targetCount,
+        enemySkin: state.enemySkin,
+        mapId: state.mapId,
         strafeEnabled: state.strafeEnabled,
         soundEnabled: state.soundEnabled,
         crosshairColor: getComputedStyle(document.documentElement).getPropertyValue('--crosshair-color').trim(),
@@ -238,6 +244,22 @@
         state.targetCount = Math.max(1, Math.min(8, Math.round(saved.targetCount)));
         optCount.value = String(state.targetCount);
         valCount.textContent = state.targetCount;
+      }
+      if (typeof saved.enemySkin === 'string' && ['skin1', 'skin2', 'random'].includes(saved.enemySkin)) {
+        state.enemySkin = saved.enemySkin;
+        if (optSkin) {
+          optSkin.querySelectorAll('.skin-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.skin === state.enemySkin);
+          });
+        }
+      }
+      if (typeof saved.mapId === 'string' && ['range', 'ascent', 'bind', 'icebox'].includes(saved.mapId)) {
+        state.mapId = saved.mapId;
+        if (optMap) {
+          optMap.querySelectorAll('.skin-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.map === state.mapId);
+          });
+        }
       }
       if (typeof saved.strafeEnabled === 'boolean') {
         state.strafeEnabled = saved.strafeEnabled;
@@ -722,133 +744,249 @@
   fillLight.position.set(-10, 8, -12);
   scene.add(fillLight);
 
-  // ==================== 靶场环境 ====================
-  function createGridFloorTexture() {
+  // ==================== 多地图系统（4 张无畏契约风格 3D 地图） ====================
+  function createTileTexture(bgColor, lineColor, accentColor, step = 64, repX = 14, repY = 20) {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#1b2230';
+    ctx.fillStyle = bgColor;
     ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+    ctx.strokeStyle = lineColor;
     ctx.lineWidth = 2;
-    for (let i = 0; i <= 512; i += 64) {
+    for (let i = 0; i <= 512; i += step) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(0, 229, 160, 0.16)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(0, 0, 512, 512);
+    if (accentColor) {
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, 0, 512, 512);
+    }
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(14, 20);
+    tex.repeat.set(repX, repY);
+    tex.encoding = THREE.sRGBEncoding;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return tex;
-  }
-
-  function createWallTexture() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#161d29';
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-    ctx.lineWidth = 3;
-    for (let x = 0; x <= 512; x += 128) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
-    }
-    for (let y = 0; y <= 512; y += 128) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
-    }
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(6, 2);
     return tex;
   }
 
   const rangeGroup = new THREE.Group();
   scene.add(rangeGroup);
+  let envColliders = [];
 
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(34, 48),
-    new THREE.MeshStandardMaterial({ map: createGridFloorTexture(), roughness: 0.78, metalness: 0.1 })
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0, -6);
-  floor.receiveShadow = true;
-  rangeGroup.add(floor);
-
-  const wallMat = new THREE.MeshStandardMaterial({ map: createWallTexture(), roughness: 0.85, metalness: 0.15 });
-
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(34, 9, 0.6), wallMat);
-  backWall.position.set(0, 4.5, -25.5);
-  backWall.receiveShadow = true;
-  rangeGroup.add(backWall);
-
-  const rearWall = new THREE.Mesh(new THREE.BoxGeometry(34, 9, 0.6), wallMat);
-  rearWall.position.set(0, 4.5, 13.5);
-  rangeGroup.add(rearWall);
-
-  const sideWallGeo = new THREE.BoxGeometry(0.6, 9, 40);
-  const leftWall = new THREE.Mesh(sideWallGeo, wallMat);
-  leftWall.position.set(-16.5, 4.5, -6);
-  rangeGroup.add(leftWall);
-
-  const rightWall = new THREE.Mesh(sideWallGeo, wallMat);
-  rightWall.position.set(16.5, 4.5, -6);
-  rangeGroup.add(rightWall);
-
-  const headLineMat = new THREE.MeshBasicMaterial({ color: 0xff4655, transparent: true, opacity: 0.28 });
-  const backHeadLine = new THREE.Mesh(new THREE.BoxGeometry(32, 0.03, 0.04), headLineMat);
-  backHeadLine.position.set(0, 1.62, -25.18);
-  rangeGroup.add(backHeadLine);
-
-  const neonMat = new THREE.MeshBasicMaterial({ color: 0x00e5a0 });
-  const backStrip = new THREE.Mesh(new THREE.BoxGeometry(30, 0.08, 0.08), neonMat);
-  backStrip.position.set(0, 4.6, -25.15);
-  rangeGroup.add(backStrip);
-
-  const leftStrip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 36), neonMat);
-  leftStrip.position.set(-16.15, 4.6, -6);
-  rangeGroup.add(leftStrip);
-
-  const rightStrip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 36), neonMat);
-  rightStrip.position.set(16.15, 4.6, -6);
-  rangeGroup.add(rightStrip);
-
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xe2f1ff });
-  for (let z = -20; z <= 8; z += 7) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(10, 0.12, 0.45), lampMat);
-    lamp.position.set(0, 8.6, z);
-    rangeGroup.add(lamp);
+  function clearMap() {
+    while (rangeGroup.children.length > 0) {
+      const obj = rangeGroup.children.pop();
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (m.map) m.map.dispose();
+          m.dispose();
+        });
+      }
+    }
+    envColliders = [];
   }
 
-  const barrier = new THREE.Mesh(
-    new THREE.BoxGeometry(19, 0.85, 0.4),
-    new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.55, metalness: 0.4 })
-  );
-  barrier.position.set(0, 0.425, 2.2);
-  barrier.castShadow = true;
-  barrier.receiveShadow = true;
-  rangeGroup.add(barrier);
+  function buildMap(mapId) {
+    clearMap();
 
-  const barrierTop = new THREE.Mesh(
-    new THREE.BoxGeometry(19, 0.06, 0.46),
-    new THREE.MeshBasicMaterial({ color: 0x00e5a0 })
-  );
-  barrierTop.position.set(0, 0.87, 2.2);
-  rangeGroup.add(barrierTop);
+    const themes = {
+      range: {
+        bg: 0x111722, fog: 0x111722, hemiSky: 0xe0f2fe, hemiGround: 0x1e293b, hemiInt: 0.92,
+        sunColor: 0xffffff, sunInt: 0.95,
+        floorBg: '#1b2230', floorLine: 'rgba(148,163,184,0.08)', floorAccent: 'rgba(0,229,160,0.16)',
+        wallBg: '#161d29', wallLine: 'rgba(255,255,255,0.05)',
+        barrierColor: 0x243044, accentColor: 0x00e5a0, lineColor: 0x334155,
+      },
+      ascent: {
+        bg: 0x8bc6f7, fog: 0xaad4f5, hemiSky: 0xfff7ed, hemiGround: 0x7c6f64, hemiInt: 1.05,
+        sunColor: 0xfff3d6, sunInt: 1.15,
+        floorBg: '#c9b99f', floorLine: 'rgba(92,78,61,0.18)', floorAccent: 'rgba(140,115,85,0.22)',
+        wallBg: '#d9c5a7', wallLine: 'rgba(120,96,72,0.15)',
+        barrierColor: 0x8f7d69, accentColor: 0xc85a3a, lineColor: 0x9c8870,
+      },
+      bind: {
+        bg: 0xe8b982, fog: 0xecc79b, hemiSky: 0xfff4e0, hemiGround: 0x8c643b, hemiInt: 1.02,
+        sunColor: 0xffdfaa, sunInt: 1.2,
+        floorBg: '#cfa676', floorLine: 'rgba(130,90,48,0.16)', floorAccent: 'rgba(180,130,75,0.22)',
+        wallBg: '#c79764', wallLine: 'rgba(105,68,36,0.16)',
+        barrierColor: 0x8a6544, accentColor: 0x0ea5a4, lineColor: 0x99734c,
+      },
+      icebox: {
+        bg: 0x9ec0de, fog: 0xb2cfe8, hemiSky: 0xe0f2fe, hemiGround: 0x3b4d63, hemiInt: 1.0,
+        sunColor: 0xe6f4ff, sunInt: 1.05,
+        floorBg: '#cfdce8', floorLine: 'rgba(71,85,105,0.16)', floorAccent: 'rgba(56,189,248,0.2)',
+        wallBg: '#475569', wallLine: 'rgba(203,213,225,0.12)',
+        barrierColor: 0x334155, accentColor: 0xf97316, lineColor: 0x64748b,
+      },
+    };
+    const cfg = themes[mapId] || themes.range;
 
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
-  [-4, -12, -20].forEach((zPos) => {
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(28, 0.08), lineMat);
-    line.rotation.x = -Math.PI / 2;
-    line.position.set(0, 0.01, zPos);
-    rangeGroup.add(line);
-  });
+    scene.background = new THREE.Color(cfg.bg);
+    scene.fog = new THREE.Fog(cfg.fog, 26, 68);
+    hemiLight.color.setHex(cfg.hemiSky);
+    hemiLight.groundColor.setHex(cfg.hemiGround);
+    hemiLight.intensity = cfg.hemiInt;
+    mainLight.color.setHex(cfg.sunColor);
+    mainLight.intensity = cfg.sunInt;
+
+    const addEnv = (mesh, collide = false) => {
+      rangeGroup.add(mesh);
+      if (collide) envColliders.push(mesh);
+      return mesh;
+    };
+
+    // 地面
+    const floor = addEnv(new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 48),
+      new THREE.MeshStandardMaterial({
+        map: createTileTexture(cfg.floorBg, cfg.floorLine, cfg.floorAccent, 64, 14, 20),
+        roughness: mapId === 'icebox' ? 0.55 : 0.82,
+        metalness: mapId === 'icebox' ? 0.18 : 0.08,
+      })
+    ), true);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, 0, -6);
+    floor.receiveShadow = true;
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: createTileTexture(cfg.wallBg, cfg.wallLine, null, 128, 6, 2),
+      roughness: 0.86,
+      metalness: 0.1,
+    });
+
+    const wallH = mapId === 'range' ? 9 : 7.2;
+    const backWall = addEnv(new THREE.Mesh(new THREE.BoxGeometry(34, wallH, 0.6), wallMat), true);
+    backWall.position.set(0, wallH / 2, -25.5);
+    backWall.receiveShadow = true;
+
+    const rearWall = addEnv(new THREE.Mesh(new THREE.BoxGeometry(34, wallH, 0.6), wallMat), true);
+    rearWall.position.set(0, wallH / 2, 13.5);
+
+    const leftWall = addEnv(new THREE.Mesh(new THREE.BoxGeometry(0.6, wallH, 40), wallMat), true);
+    leftWall.position.set(-16.5, wallH / 2, -6);
+
+    const rightWall = addEnv(new THREE.Mesh(new THREE.BoxGeometry(0.6, wallH, 40), wallMat), true);
+    rightWall.position.set(16.5, wallH / 2, -6);
+
+    // 墙面爆头线参考条（1.62m）
+    const headLine = addEnv(new THREE.Mesh(
+      new THREE.BoxGeometry(32, 0.03, 0.04),
+      new THREE.MeshBasicMaterial({ color: 0xff4655, transparent: true, opacity: 0.3 })
+    ));
+    headLine.position.set(0, 1.62, -25.18);
+
+    // 射击位低矮掩体
+    const barrier = addEnv(new THREE.Mesh(
+      new THREE.BoxGeometry(19, 0.85, 0.4),
+      new THREE.MeshStandardMaterial({ color: cfg.barrierColor, roughness: 0.6, metalness: 0.25 })
+    ), true);
+    barrier.position.set(0, 0.425, 2.2);
+    barrier.castShadow = true;
+    barrier.receiveShadow = true;
+
+    const barrierTop = addEnv(new THREE.Mesh(
+      new THREE.BoxGeometry(19, 0.06, 0.46),
+      new THREE.MeshBasicMaterial({ color: cfg.accentColor })
+    ));
+    barrierTop.position.set(0, 0.87, 2.2);
+
+    // 地面测距标线
+    const lineMat = new THREE.MeshBasicMaterial({ color: cfg.lineColor, transparent: true, opacity: 0.7 });
+    [-4, -12, -20].forEach((zPos) => {
+      const line = addEnv(new THREE.Mesh(new THREE.PlaneGeometry(28, 0.08), lineMat));
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(0, 0.01, zPos);
+    });
+
+    // ---- 各张地图专属建筑与场景装饰 ----
+    if (mapId === 'range') {
+      const neonMat = new THREE.MeshBasicMaterial({ color: cfg.accentColor });
+      const bStrip = addEnv(new THREE.Mesh(new THREE.BoxGeometry(30, 0.08, 0.08), neonMat));
+      bStrip.position.set(0, 4.6, -25.15);
+      const lStrip = addEnv(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 36), neonMat));
+      lStrip.position.set(-16.15, 4.6, -6);
+      const rStrip = addEnv(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 36), neonMat));
+      rStrip.position.set(16.15, 4.6, -6);
+
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xe2f1ff });
+      for (let z = -20; z <= 8; z += 7) {
+        const lamp = addEnv(new THREE.Mesh(new THREE.BoxGeometry(10, 0.12, 0.45), lampMat));
+        lamp.position.set(0, 8.6, z);
+      }
+    } else if (mapId === 'ascent') {
+      // 亚海悬城：意式石柱廊 + 陶瓦檐顶 + 辐能绿箱
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe6d8c3, roughness: 0.8 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0xb85239, roughness: 0.75 });
+      const radBoxMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.55, metalness: 0.3 });
+
+      [-15.6, 15.6].forEach((x) => {
+        for (let z = -22; z <= 4; z += 6.5) {
+          const pillar = addEnv(new THREE.Mesh(new THREE.BoxGeometry(0.95, 7.2, 0.95), pillarMat), true);
+          pillar.position.set(x, 3.6, z);
+          pillar.castShadow = true;
+        }
+        const roof = addEnv(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.5, 36), roofMat));
+        roof.position.set(x * 0.96, 7.35, -6);
+      });
+      // 背景辐能绿箱（不影响靶子刷新区）
+      [[-13.5, -23.2], [13.5, -23.2], [11.6, -23.5]].forEach(([bx, bz], i) => {
+        const box = addEnv(new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 1.8), radBoxMat), true);
+        box.position.set(bx, i === 2 ? 2.7 : 0.9, bz);
+        box.castShadow = true;
+      });
+    } else if (mapId === 'bind') {
+      // 源工重镇：沙漠拱墙 + 青绿色辐能集装箱 + 沙漠木箱
+      const contMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.6, metalness: 0.35 });
+      const crateMat = new THREE.MeshStandardMaterial({ color: 0x9a6b3f, roughness: 0.85 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0x7c5333, roughness: 0.85 });
+
+      const cLeft = addEnv(new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.9, 6.2), contMat), true);
+      cLeft.position.set(-14.6, 1.45, -18);
+      cLeft.castShadow = true;
+
+      const cRight = addEnv(new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.9, 6.2), contMat), true);
+      cRight.position.set(14.6, 1.45, -10);
+      cRight.castShadow = true;
+
+      [[-13.8, -23.5], [13.6, -23.5]].forEach(([cx, cz]) => {
+        const cr = addEnv(new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.7, 1.7), crateMat), true);
+        cr.position.set(cx, 0.85, cz);
+        cr.castShadow = true;
+      });
+
+      const beam = addEnv(new THREE.Mesh(new THREE.BoxGeometry(34, 0.7, 0.8), trimMat));
+      beam.position.set(0, 7.3, -25.4);
+    } else if (mapId === 'icebox') {
+      // 森寒冬港：橙/蓝极地集装箱 + 钢铁龙门架 + 冷蓝雪光灯
+      const orangeCont = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.55, metalness: 0.35 });
+      const blueCont = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.55, metalness: 0.35 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.7 });
+      const iceGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+      const c1 = addEnv(new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 6.5), orangeCont), true);
+      c1.position.set(-14.7, 1.4, -14);
+      c1.castShadow = true;
+      const c2 = addEnv(new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 6.5), blueCont), true);
+      c2.position.set(14.7, 1.4, -18);
+      c2.castShadow = true;
+      const c3 = addEnv(new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 6.5), orangeCont), true);
+      c3.position.set(14.7, 4.2, -18);
+      c3.castShadow = true;
+
+      // 顶部工业钢梁
+      [-20, -10, 0].forEach((zPos) => {
+        const truss = addEnv(new THREE.Mesh(new THREE.BoxGeometry(33, 0.45, 0.45), steelMat));
+        truss.position.set(0, 7.2, zPos);
+        const strip = addEnv(new THREE.Mesh(new THREE.BoxGeometry(12, 0.08, 0.12), iceGlow));
+        strip.position.set(0, 6.95, zPos);
+      });
+    }
+  }
 
   // ==================== 第一人称三武器模型（步枪 / 冥驹重狙 / 蝴蝶刀） ====================
   const gunPivot = new THREE.Group();
@@ -1033,8 +1171,8 @@
   const muzzleLight = new THREE.PointLight(0xffb74d, 0, 5.5);
   muzzleAnchor.add(muzzleLight);
 
-  // ==================== 3D 人物高辨识度照片头部贴图 & 队服贴图 ====================
-  // 直接将原图清晰面部区域无畸变裁剪到 512x512 贴图，直接贴在 3D 头部正面，远看也能一眼认出是谁！
+  // ==================== 3D 人物双外观贴图（去白边处理 + 新增三好学生外观） ====================
+  // 外观 1 头部：边缘泛洪算法自动去除白底边缘，无缝融入 3D 头发与肤色
   const faceCanvas = document.createElement('canvas');
   faceCanvas.width = 512;
   faceCanvas.height = 512;
@@ -1050,16 +1188,206 @@
   portraitImg.onload = () => {
     const w = portraitImg.width;
     const h = portraitImg.height;
-    // 精准裁剪完整头部（含头发、双耳、完整五官、下巴），无球面畸变直接铺满 3D 头部正面
-    const sx = w * 0.305;
-    const sy = h * 0.035;
-    const sw = w * 0.39;
-    const sh = h * 0.345;
+    const sx = w * 0.315;
+    const sy = h * 0.04;
+    const sw = w * 0.37;
+    const sh = h * 0.335;
     faceCtx.clearRect(0, 0, 512, 512);
     faceCtx.drawImage(portraitImg, sx, sy, sw, sh, 0, 0, 512, 512);
+
+    // 边缘 BFS 泛洪去白边：只清除与四边连通的高亮白底像素，不影响面部高光
+    const imgData = faceCtx.getImageData(0, 0, 512, 512);
+    const d = imgData.data;
+    const visited = new Uint8Array(512 * 512);
+    const queue = new Int32Array(512 * 512);
+    let qHead = 0, qTail = 0;
+
+    const isWhiteBg = (idx) => {
+      const p = idx * 4;
+      const r = d[p], g = d[p + 1], b = d[p + 2];
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      return min > 195 && (max - min) < 28;
+    };
+
+    const tryPush = (x, y) => {
+      if (x < 0 || x >= 512 || y < 0 || y >= 512) return;
+      const idx = y * 512 + x;
+      if (visited[idx]) return;
+      if (isWhiteBg(idx)) {
+        visited[idx] = 1;
+        queue[qTail++] = idx;
+      }
+    };
+
+    for (let x = 0; x < 512; x++) { tryPush(x, 0); tryPush(x, 511); }
+    for (let y = 0; y < 512; y++) { tryPush(0, y); tryPush(511, y); }
+
+    while (qHead < qTail) {
+      const idx = queue[qHead++];
+      const x = idx & 511;
+      const y = idx >> 9;
+      tryPush(x + 1, y);
+      tryPush(x - 1, y);
+      tryPush(x, y + 1);
+      tryPush(x, y - 1);
+    }
+
+    // 轻微膨胀 2px 消除发丝/下巴边缘残留白晕，并按上下分区填发色/肤色
+    const mask = new Uint8Array(visited);
+    for (let pass = 0; pass < 2; pass++) {
+      const next = new Uint8Array(mask);
+      for (let y = 1; y < 511; y++) {
+        for (let x = 1; x < 511; x++) {
+          const idx = y * 512 + x;
+          if (!mask[idx] && (mask[idx - 1] || mask[idx + 1] || mask[idx - 512] || mask[idx + 512])) {
+            const p = idx * 4;
+            if ((d[p] + d[p + 1] + d[p + 2]) > 500) next[idx] = 1;
+          }
+        }
+      }
+      mask.set(next);
+    }
+
+    for (let y = 0; y < 512; y++) {
+      for (let x = 0; x < 512; x++) {
+        const idx = y * 512 + x;
+        if (mask[idx]) {
+          const p = idx * 4;
+          if (y < 290) {
+            // 上半部填深黑短发色，与 3D 顶部/后脑无缝融合
+            d[p] = 27; d[p + 1] = 23; d[p + 2] = 22;
+          } else {
+            // 下半部填自然肤色，与 3D 侧面/下巴无缝融合
+            d[p] = 216; d[p + 1] = 169; d[p + 2] = 138;
+          }
+        }
+      }
+    }
+    faceCtx.putImageData(imgData, 0, 0);
     faceTexture.needsUpdate = true;
   };
   portraitImg.src = window.TARGET_IMAGE_DATA_URL || 'assets/target.jpg';
+
+  // 外观 2 头部（三好学生：寸头 + 黑框眼镜，椭圆融合去背景墙）
+  const face2Canvas = document.createElement('canvas');
+  face2Canvas.width = 512;
+  face2Canvas.height = 512;
+  const face2Ctx = face2Canvas.getContext('2d');
+  face2Ctx.fillStyle = '#c99170';
+  face2Ctx.fillRect(0, 0, 512, 512);
+
+  const face2Texture = new THREE.CanvasTexture(face2Canvas);
+  face2Texture.encoding = THREE.sRGBEncoding;
+  face2Texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+  const portrait2Img = new Image();
+  portrait2Img.onload = () => {
+    const w = portrait2Img.width;
+    const h = portrait2Img.height;
+    // 先铺底色（上方寸头黑发，下方自然肤色），彻底隐藏原图背景石墙
+    face2Ctx.fillStyle = '#191716';
+    face2Ctx.fillRect(0, 0, 512, 260);
+    face2Ctx.fillStyle = '#c99170';
+    face2Ctx.fillRect(0, 260, 512, 252);
+
+    const sx = w * 0.295;
+    const sy = h * 0.15;
+    const sw = w * 0.36;
+    const sh = h * 0.295;
+
+    face2Ctx.save();
+    face2Ctx.beginPath();
+    face2Ctx.ellipse(256, 262, 212, 232, 0, 0, Math.PI * 2);
+    face2Ctx.clip();
+    face2Ctx.drawImage(portrait2Img, sx, sy, sw, sh, 12, 10, 488, 492);
+    face2Ctx.restore();
+    face2Texture.needsUpdate = true;
+  };
+  portrait2Img.src = window.TARGET2_IMAGE_DATA_URL || 'assets/target2.jpg';
+
+  // 外观 2 服装贴图：红白拉链运动校服 + 深蓝翻领
+  function createSchoolJacketTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#f2f4f7';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // 两侧红色运动拼接
+    ctx.fillStyle = '#c82b1e';
+    ctx.fillRect(0, 40, 140, 472);
+    ctx.fillRect(372, 40, 140, 472);
+
+    // 白色肩袖饰条
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(136, 40, 12, 472);
+    ctx.fillRect(364, 40, 12, 472);
+
+    // 深蓝校服翻领
+    ctx.fillStyle = '#0f2544';
+    ctx.fillRect(0, 0, 512, 44);
+    ctx.beginPath();
+    ctx.moveTo(205, 36);
+    ctx.lineTo(256, 108);
+    ctx.lineTo(307, 36);
+    ctx.closePath();
+    ctx.fill();
+
+    // 领口白边与肤色
+    ctx.fillStyle = '#c99170';
+    ctx.beginPath();
+    ctx.moveTo(228, 34);
+    ctx.lineTo(256, 86);
+    ctx.lineTo(284, 34);
+    ctx.closePath();
+    ctx.fill();
+
+    // 中央拉链线
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(256, 106);
+    ctx.lineTo(256, 512);
+    ctx.stroke();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  // 外观 2 胸前 3D 红色「三好学生 荣誉证书」贴图
+  function createCertificateTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 340;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 0, 512, 340);
+    ctx.strokeStyle = 'rgba(255,215,90,0.45)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 492, 320);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 26px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('三 好 学 生', 355, 76);
+
+    ctx.font = 'bold 42px "KaiTi", "STKaiti", serif';
+    ['荣', '誉', '证', '书'].forEach((ch, idx) => {
+      ctx.fillText(ch, 355, 134 + idx * 44);
+    });
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  const schoolJacketTexture = createSchoolJacketTexture();
+  const certificateTexture = createCertificateTexture();
 
   function createJerseyTexture() {
     const canvas = document.createElement('canvas');
@@ -1135,6 +1463,7 @@
   const geoThigh = new THREE.CylinderGeometry(0.088, 0.072, 0.42, 14);
   const geoShin = new THREE.CylinderGeometry(0.068, 0.054, 0.40, 14);
   const geoShoe = new THREE.BoxGeometry(0.11, 0.085, 0.24);
+  const geoCertificate = new THREE.BoxGeometry(0.42, 0.28, 0.016);
   const geoSpawnRing = new THREE.RingGeometry(0.32, 0.44, 32);
 
   // ==================== 立体人物靶子管理 ====================
@@ -1184,27 +1513,37 @@
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
-    // 3D 头部 6 面材质：正面(+Z)直接贴清晰照片（带轻微自发光防背光发暗），顶/背面为黑发，左右与下巴为肤色
+    const skinChoice = state.enemySkin === 'random'
+      ? (Math.random() < 0.5 ? 'skin1' : 'skin2')
+      : state.enemySkin;
+    const isSkin2 = skinChoice === 'skin2';
+
+    const activeFaceTex = isSkin2 ? face2Texture : faceTexture;
     const faceFrontMat = new THREE.MeshStandardMaterial({
-      map: faceTexture,
-      emissiveMap: faceTexture,
+      map: activeFaceTex,
+      emissiveMap: activeFaceTex,
       emissive: new THREE.Color(0xffffff),
       emissiveIntensity: 0.32,
       roughness: 0.65,
       metalness: 0.0,
     });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1b1716, roughness: 0.88 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd8a98a, roughness: 0.65 });
-    const jerseyMat = new THREE.MeshStandardMaterial({ map: jerseyTexture, roughness: 0.62, metalness: 0.04 });
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xeef3f2, roughness: 0.65 });
-    const greenMat = new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.55 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.82 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x191716, roughness: 0.88 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: isSkin2 ? 0xc99170 : 0xd8a98a, roughness: 0.65 });
+    const jerseyMat = new THREE.MeshStandardMaterial({
+      map: isSkin2 ? schoolJacketTexture : jerseyTexture,
+      roughness: 0.62,
+      metalness: 0.04,
+    });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: isSkin2 ? 0xc82b1e : 0xeef3f2, roughness: 0.65 });
+    const cuffMat = new THREE.MeshStandardMaterial({ color: isSkin2 ? 0x0f2544 : 0x047857, roughness: 0.55 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: isSkin2 ? 0x162033 : 0x1e2530, roughness: 0.82 });
     const shoeMat = new THREE.MeshStandardMaterial({ color: 0xdce4e2, roughness: 0.55 });
 
     // BoxGeometry 材质顺序: [+X右, -X左, +Y顶, -Y底, +Z正面(脸), -Z背面(后脑)]
     const headMaterials = [skinMat, skinMat, hairMat, skinMat, faceFrontMat, hairMat];
 
     const flashableMats = [jerseyMat, sleeveMat, pantsMat, skinMat];
+    const allMats = [faceFrontMat, hairMat, skinMat, jerseyMat, sleeveMat, cuffMat, pantsMat, shoeMat];
     const hitMeshes = [];
 
     function registerHitMesh(mesh, zone) {
@@ -1235,18 +1574,33 @@
     neck.position.set(0, 1.43, 0);
     bodyPivot.add(neck);
 
-    // --- 躯干（白绿电竞队服） ---
+    // --- 躯干 ---
     const torso = registerHitMesh(new THREE.Mesh(geoTorso, jerseyMat), 'body');
     torso.scale.set(1.12, 1.0, 0.68);
     torso.position.set(0, 1.14, 0);
     torso.rotation.y = Math.PI;
     bodyPivot.add(torso);
 
+    // 外观 2 专属：胸前捧着鲜红的「三好学生 荣誉证书」
+    if (isSkin2) {
+      const certMat = new THREE.MeshStandardMaterial({
+        map: certificateTexture,
+        emissiveMap: certificateTexture,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 0.18,
+        roughness: 0.5,
+      });
+      allMats.push(certMat);
+      const cert = registerHitMesh(new THREE.Mesh(geoCertificate, certMat), 'body');
+      cert.position.set(0, 1.17, 0.21);
+      bodyPivot.add(cert);
+    }
+
     // --- 左右双臂 ---
     [-1, 1].forEach((side) => {
       const armGroup = new THREE.Group();
       armGroup.position.set(side * 0.295, 1.35, 0);
-      armGroup.rotation.z = side * 0.12;
+      armGroup.rotation.z = isSkin2 ? side * 0.06 : side * 0.12;
       bodyPivot.add(armGroup);
 
       armGroup.add(registerHitMesh(new THREE.Mesh(geoShoulder, sleeveMat), 'body'));
@@ -1255,17 +1609,28 @@
       sleeve.position.set(0, -0.12, 0);
       armGroup.add(sleeve);
 
-      const cuff = registerHitMesh(new THREE.Mesh(geoCuff, greenMat), 'body');
+      const cuff = registerHitMesh(new THREE.Mesh(geoCuff, cuffMat), 'body');
       cuff.position.set(0, -0.23, 0);
       armGroup.add(cuff);
 
-      const forearm = registerHitMesh(new THREE.Mesh(geoForearm, skinMat), 'body');
-      forearm.position.set(0, -0.37, 0.03);
-      forearm.rotation.x = -0.18;
+      const forearm = registerHitMesh(new THREE.Mesh(geoForearm, isSkin2 ? sleeveMat : skinMat), 'body');
+      if (isSkin2) {
+        // 双手向前捧住荣誉证书下沿
+        forearm.position.set(-side * 0.08, -0.28, 0.13);
+        forearm.rotation.x = -1.05;
+        forearm.rotation.z = -side * 0.42;
+      } else {
+        forearm.position.set(0, -0.37, 0.03);
+        forearm.rotation.x = -0.18;
+      }
       armGroup.add(forearm);
 
       const hand = registerHitMesh(new THREE.Mesh(geoHand, skinMat), 'body');
-      hand.position.set(0, -0.51, 0.06);
+      if (isSkin2) {
+        hand.position.set(-side * 0.16, -0.32, 0.23);
+      } else {
+        hand.position.set(0, -0.51, 0.06);
+      }
       armGroup.add(hand);
     });
 
@@ -1297,6 +1662,7 @@
     spawnRing.rotation.x = -Math.PI / 2;
     spawnRing.position.y = 0.015;
     root.add(spawnRing);
+    allMats.push(spawnRing.material);
 
     // 头顶血条
     const hpGroup = new THREE.Group();
@@ -1328,7 +1694,7 @@
       hpFill,
       hitMeshes,
       flashableMats,
-      allMats: [faceFrontMat, hairMat, skinMat, jerseyMat, sleeveMat, greenMat, pantsMat, shoeMat, spawnRing.material],
+      allMats,
       hp: 100,
       spawnScaleY: 0.05,
       spawnVel: 0,
@@ -1846,7 +2212,7 @@
       if (ended) return;
     } else {
       state.streak = 0;
-      const envHits = raycaster.intersectObjects([backWall, leftWall, rightWall, floor], false);
+      const envHits = raycaster.intersectObjects(envColliders, false);
       const endPoint = envHits.length > 0
         ? envHits[0].point
         : camera.position.clone().addScaledVector(shootDir, 45);
@@ -2087,6 +2453,31 @@
     saveSettings();
   });
 
+  if (optMap) {
+    optMap.addEventListener('click', (e) => {
+      const btn = e.target.closest('.skin-btn');
+      if (!btn || !btn.dataset.map) return;
+      state.mapId = btn.dataset.map;
+      optMap.querySelectorAll('.skin-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      buildMap(state.mapId);
+      saveSettings();
+    });
+  }
+
+  if (optSkin) {
+    optSkin.addEventListener('click', (e) => {
+      const btn = e.target.closest('.skin-btn');
+      if (!btn || !btn.dataset.skin) return;
+      state.enemySkin = btn.dataset.skin;
+      optSkin.querySelectorAll('.skin-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      if (state.mode === 'free') {
+        clearAllTargets();
+        syncFreeTargets();
+      }
+      saveSettings();
+    });
+  }
+
   if (optStrafe) {
     optStrafe.addEventListener('change', () => {
       state.strafeEnabled = optStrafe.checked;
@@ -2116,6 +2507,7 @@
 
   // ==================== 初始化与主循环 ====================
   loadSettings();
+  buildMap(state.mapId);
   updateModeHudVisibility();
   updateWeaponHud();
   syncFreeTargets();
