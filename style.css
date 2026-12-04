@@ -440,9 +440,19 @@ kbd {
 /* 模式选择卡片 */
 .mode-selector {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
+}
+
+.mode-btn.mode-dust2 {
+  text-decoration: none;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(239, 68, 68, 0.18));
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.mode-btn.mode-dust2:hover {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.34), rgba(239, 68, 68, 0.3));
 }
 
 .mode-btn {
