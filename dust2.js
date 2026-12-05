@@ -195,6 +195,10 @@
     playerBlindMax: 1,
     fireTickTimer: 0,
     nadeThrowAnim: 0,
+    nadePrimed: false,
+    nadeHoldL: false,
+    nadeHoldR: false,
+    nadePrimeTime: 0,
     crosshairStyle: 'crossdot',
     crosshairColor: '#22ff7a',
     scopeLevel: 0,
@@ -1921,6 +1925,10 @@
     state.sprayCount = 0;
     state.boltAnimTimer = 0;
     state.knifeInspecting = false;
+    state.nadePrimed = false;
+    state.nadeHoldL = false;
+    state.nadeHoldR = false;
+    state.nadePrimeTime = 0;
     state.equipTimer = force ? 0.12 : 0.28;
 
     const w = getActiveWeapon();
@@ -2331,7 +2339,7 @@
       const cnt = state.grenades[w.nadeType] || 0;
       hudMag.textContent = cnt;
       hudMag.classList.remove('low');
-      hudRes.textContent = '左键远投 / 右键近抛';
+      hudRes.textContent = '长按捏雷 · 松手丢出';
       hudAmmoPips.innerHTML = Array.from({ length: Math.max(1, cnt) }, () => '<span class="ammo-pip"></span>').join('');
       hudReloadWarn.classList.remove('show');
     } else {
@@ -2859,24 +2867,29 @@
     }
   }
 
-  function throwGrenade(isShort = false) {
+  function throwGrenade(mode = 'long') {
     if (!state.alive || state.phase === 'freeze') return;
     const w = getActiveWeapon();
     if (!w.isGrenade) return;
     if ((state.grenades[w.nadeType] || 0) <= 0) return;
 
     state.grenades[w.nadeType]--;
+    state.nadePrimed = false;
+    state.nadeHoldL = false;
+    state.nadeHoldR = false;
+    state.nadePrimeTime = 0;
     state.nadeThrowAnim = 0.22;
-    playTone(isShort ? 520 : 680, 0.08, 0.16, 'sine', 240);
+    playTone(mode === 'short' ? 520 : (mode === 'mid' ? 600 : 700), 0.08, 0.18, 'sine', 240);
 
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
-    dir.y += isShort ? 0.20 : 0.16;
+    dir.y += mode === 'short' ? 0.20 : (mode === 'mid' ? 0.18 : 0.16);
     dir.normalize();
 
-    const speed = isShort ? 8.6 : 18.2;
-    const vel = dir.multiplyScalar(speed).addScaledVector(state.velocity, 0.38);
-    const startPos = camera.position.clone().addScaledVector(dir.normalize(), 0.45);
+    const speed = mode === 'short' ? 8.8 : (mode === 'mid' ? 13.4 : 18.8);
+    // 关键修复：使用 dir.clone() 独立计算速度向量，避免 normalize() 把速度压成 1 m/s！
+    const vel = dir.clone().multiplyScalar(speed).addScaledVector(state.velocity, 0.42);
+    const startPos = camera.position.clone().addScaledVector(dir, 0.52);
     startPos.y -= 0.08;
 
     const colorMap = { smoke: 0x94a3b8, flash: 0x38bdf8, he: 0x4d7c0f, molotov: 0xf97316, incgrenade: 0xef4444 };
@@ -2899,7 +2912,7 @@
     });
 
     syncGrenadeSlot();
-    // 投掷后若仍有同槽道具可按 4 切，按 CS2 习惯自动切回主武器/手枪/刀方便立刻架枪！
+    // 投掷后自动切回主武器/手枪/刀方便立刻架枪
     const fallback = state.slots[1] ? 1 : (state.slots[2] ? 2 : 3);
     switchSlot(fallback, true);
     updateWeaponHud();
@@ -3471,6 +3484,7 @@
       state.buyMenuOpen = false;
     } else {
       state.mouseDown = false; state.crouching = false; state.walking = false;
+      state.nadePrimed = false; state.nadeHoldL = false; state.nadeHoldR = false; state.nadePrimeTime = 0;
       state.planting = false; state.defusing = false;
       state.scoreboardOpen = false; scoreboard.classList.add('hidden');
       setScopeLevel(0);
@@ -3502,14 +3516,29 @@
   window.addEventListener('mousedown', (e) => {
     if (!state.locked) return;
     const w = getActiveWeapon();
+    if (w.isGrenade && (e.button === 0 || e.button === 2)) {
+      if (e.button === 2) { e.preventDefault(); e.stopPropagation(); }
+      if (!state.alive) return;
+      if (state.phase === 'freeze') {
+        showToast('冻结时间结束后才能投掷道具（按 N 跳过冻结）');
+        return;
+      }
+      if ((state.grenades[w.nadeType] || 0) <= 0) return;
+      if (!state.nadePrimed) {
+        state.nadePrimed = true;
+        state.nadePrimeTime = 0;
+        playMetalClick(2650, 0.16); // 拉开保险销清脆金属声！
+      }
+      if (e.button === 0) state.nadeHoldL = true;
+      if (e.button === 2) state.nadeHoldR = true;
+      return;
+    }
     if (e.button === 0) {
-      if (w.isGrenade) { throwGrenade(false); return; }
       state.mouseDown = true;
       firePlayerWeapon(false);
     } else if (e.button === 2) {
       e.preventDefault(); e.stopPropagation();
-      if (w.isGrenade) throwGrenade(true);
-      else if (w.isSniper && state.equipTimer <= 0 && state.boltAnimTimer <= 0) setScopeLevel((state.scopeLevel + 1) % 3);
+      if (w.isSniper && state.equipTimer <= 0 && state.boltAnimTimer <= 0) setScopeLevel((state.scopeLevel + 1) % 3);
       else if (w.isMelee) firePlayerWeapon(true);
     }
   }, true);
@@ -3517,6 +3546,11 @@
   window.addEventListener('mouseup', (e) => {
     if (e.button === 0) state.mouseDown = false;
     if (state.locked && e.button === 2) { e.preventDefault(); e.stopPropagation(); }
+    // CS2 经典松手投掷：长按捏在手里，松开任意投掷键即按当前按法（左远/左右中/右近）丢出！
+    if (state.locked && state.nadePrimed && (e.button === 0 || e.button === 2)) {
+      const mode = (state.nadeHoldL && state.nadeHoldR) ? 'mid' : (state.nadeHoldR ? 'short' : 'long');
+      throwGrenade(mode);
+    }
   }, true);
 
   window.addEventListener('wheel', (e) => {
@@ -3778,10 +3812,15 @@
         } else { state.defusing = false; state.defuseProgress = 0; }
       } else {
         state.planting = false; state.defusing = false;
-        for (const d of droppedWeapons) {
-          if (Math.hypot(camera.position.x - d.x, camera.position.z - d.z) < 2.6) {
-            promptText = `按 [E] 拾取地面武器：${CS_WEAPONS[d.weaponId].name}`;
-            break;
+        if (state.nadePrimed && activeWep.isGrenade) {
+          const modeLabel = (state.nadeHoldL && state.nadeHoldR) ? '中抛' : (state.nadeHoldR ? '近抛' : '远投');
+          promptText = `已拉环捏雷 [${modeLabel}] — 松开鼠标丢出 · 切枪取消`;
+        } else {
+          for (const d of droppedWeapons) {
+            if (Math.hypot(camera.position.x - d.x, camera.position.z - d.z) < 2.6) {
+              promptText = `按 [E] 拾取地面武器：${CS_WEAPONS[d.weaponId].name}`;
+              break;
+            }
           }
         }
       }
@@ -3950,6 +3989,7 @@
 
     if (state.equipTimer > 0) state.equipTimer = Math.max(0, state.equipTimer - dt);
     if (state.nadeThrowAnim > 0) state.nadeThrowAnim = Math.max(0, state.nadeThrowAnim - dt);
+    if (state.nadePrimed) state.nadePrimeTime = Math.min(1, state.nadePrimeTime + dt * 5.2);
     if (nadeFlameMesh.visible) {
       nadeFlameMesh.scale.y = 0.8 + Math.sin(performance.now() * 0.025) * 0.35;
     }
@@ -3958,13 +3998,17 @@
     state.gunKickZ = THREE.MathUtils.lerp(state.gunKickZ, 0, Math.min(1, 15 * dt));
     state.gunKickRotX = THREE.MathUtils.lerp(state.gunKickRotX, 0, Math.min(1, 15 * dt));
     const eqDrop = (state.equipTimer / 0.28) * 0.16 + (state.reloading ? 0.12 : 0);
+    // 拉环捏雷蓄力手部动作：左键上举后拉、右键下沉准备低抛
+    const primeZ = state.nadePrimed ? state.nadePrimeTime * 0.14 : 0;
+    const primeY = state.nadePrimed ? state.nadePrimeTime * (state.nadeHoldR && !state.nadeHoldL ? -0.09 : 0.07) : 0;
+    const primeRotX = state.nadePrimed ? state.nadePrimeTime * (state.nadeHoldR && !state.nadeHoldL ? -0.35 : 0.38) : 0;
 
     gunPivot.position.set(
       gunRestPos.x + Math.cos(state.walkBobTime) * 0.007 * bobS,
-      gunRestPos.y - Math.abs(Math.sin(state.walkBobTime)) * 0.009 * bobS - eqDrop,
-      gunRestPos.z + state.gunKickZ
+      gunRestPos.y - Math.abs(Math.sin(state.walkBobTime)) * 0.009 * bobS - eqDrop + primeY,
+      gunRestPos.z + state.gunKickZ + primeZ
     );
-    gunPivot.rotation.set(state.gunKickRotX - eqDrop * 1.4, 0, 0);
+    gunPivot.rotation.set(state.gunKickRotX - eqDrop * 1.4 + primeRotX, 0, 0);
 
     if (state.boltAnimTimer > 0) {
       state.boltAnimTimer = Math.max(0, state.boltAnimTimer - dt);
