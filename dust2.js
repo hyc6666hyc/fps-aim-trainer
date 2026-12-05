@@ -802,12 +802,28 @@
     });
   }
 
-  // 查询任意 (x, z) 位置的真实地面高程（1:1 还原 Dust2 高低差）
-  function getFloorY(x, z) {
+  // 添加跨层高架桥面（如 A 小道高架桥：上方可走 A 小道，下方 CT 可穿过回防 A 点！）
+  const overpassCeilings = [];
+  function addOverpass(x1, z1, x2, z2, yTop, thickness = 0.34, mat = platFloorMat) {
+    const w = x2 - x1, d = z2 - z1;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, thickness, d), mat);
+    mesh.position.set((x1 + x2) / 2, yTop - thickness / 2, (z1 + z2) / 2);
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    scene.add(mesh);
+    bulletEnvMeshes.push(mesh);
+    floorZones.push({ x1, z1, x2, z2, yAt: () => yTop, elevated: true, isOverpass: true });
+    overpassCeilings.push({ x1, z1, x2, z2, ceilingY: yTop - thickness });
+  }
+
+  // 查询任意 (x, z) 位置的真实地面高程（支持 A 小道 / CT 下穿隧道双层立体结构！）
+  function getFloorY(x, z, currentY = null) {
     for (let i = floorZones.length - 1; i >= 0; i--) {
       const f = floorZones[i];
       if (x >= f.x1 && x <= f.x2 && z >= f.z1 && z <= f.z2) {
-        return f.yAt(x, z);
+        const zy = f.yAt(x, z);
+        if (f.isOverpass && currentY !== null && zy > currentY + 0.85) continue;
+        return zy;
       }
     }
     return 0;
@@ -837,15 +853,16 @@
   addPlatform(-11, 5, 9, 14, 1.2, platFloorMat);                  // Top Mid
   addRamp(-9, -14, 4, 5, 0.0, 1.2, 'S', sandFloorMat);            // Mid 中路斜坡
 
-  // A 小道 Catwalk (y = 2.0m) + 上小道楼梯 + Short A 上 A 点阶梯 (y = 2.0m -> 2.6m)
+  // A 小道 Catwalk (y = 2.0m) -> 上 A 小道阶梯 (y = 2.0m -> 2.7m) -> 跨警家下穿隧道高架桥直达 A 包点！
   addRamp(4, 3, 9.5, 9, 1.2, 2.0, 'N', platFloorMat);             // Top Mid 上 A 小道
-  addPlatform(4, -16, 9.5, 3, 2.0, platFloorMat);                 // A 小道直廊（紧贴中路高出！）
-  addRamp(9.5, -19, 18, -13, 2.0, 2.6, 'E', platFloorMat);        // A 小道转角上 A 点阶梯
-  addPlatform(18, -22, 24, -13, 2.6, platFloorMat);               // Short A 入口平台
+  addPlatform(4, -16.5, 9.5, 3, 2.0, platFloorMat);               // A 小道直廊（紧贴中路高出！）
+  addRamp(9.5, -16.5, 16.5, -11.5, 2.0, 2.7, 'E', platFloorMat);  // A 小道转东上阶梯（北侧高墙完全不漏给警家！）
+  addPlatform(16.5, -16.5, 21.5, -11.5, 2.7, platFloorMat);       // A 小道转角平台
+  addOverpass(16.5, -24.0, 21.5, -16.5, 2.7, 0.34, platFloorMat); // A 小道高架桥（下方 y=0..2.36m 为 CT 警家回防 A 点下穿隧道！）
 
-  // A 点包点高台 (y = 2.6m) + A 大斜坡 A Ramp (y = 0.0m -> 2.6m)
-  addPlatform(18, -33, 33, -22, 2.6, platFloorMat);               // A Site + Goose 高台
-  addRamp(24, -22, 33, -14, 0.0, 2.6, 'N', platFloorMat);         // A 大斜坡 (A Ramp!)
+  // A 点包点高台 (y = 2.7m) + A 大沥青斜坡 A Ramp (y = 0.0m -> 2.7m，1:1 还原实景图！)
+  addPlatform(16.5, -33, 33, -24, 2.7, platFloorMat);             // A Site + Goose 高台
+  addRamp(26.0, -24, 33, -12, 0.0, 2.7, 'N', asphaltMat);         // A 大沥青斜坡 (A Ramp!)
 
   // A 门小黑屋 (y = 1.4m) -> 拐角出 A 门 -> A 大沥青路面 (y = 0.0m) + A 大坑 (y = -1.0m)
   addPlatform(14, 8, 23, 32, 1.4, platFloorMat);                  // A 门外 + A 门小黑屋
@@ -944,18 +961,42 @@
   longDoorTop.position.set(22.2, 5.2, 12.0);
   scene.add(longDoorTop);
 
-  // CT 出生点北墙 & A 小道护栏矮墙 & 过街拱桥
-  addBlock(4, -27, 18, -25.5, 7.0, sandstoneMat);
-  const ctBridge = new THREE.Mesh(new THREE.BoxGeometry(7.5, 1.0, 3.2), sandstoneMat);
-  ctBridge.position.set(13.5, 4.9, -19.5);
-  scene.add(ctBridge);
+  // CT 出生点北墙 + A 小道防漏高墙（完全隔断 A 小道与警家视野）+ 下穿隧道结构（1:1 还原实景图！）
+  addBlock(4, -27.5, 16.6, -26.5, 7.2, sandstoneMat);             // CT 出生点北墙
+  addBlock(16.0, -33, 16.8, -24, 7.2, sandstoneMat);              // A 点西侧后高墙
+  addBlock(4.0, -17.3, 16.5, -16.5, 7.2, sandstoneMat);           // A 小道阶梯北侧封墙（完全挡住警家看小道！）
+  // A 小道高架桥西侧高墙（y=2.36..7.0m）：上方彻底遮挡警家视野，下方 y=0..2.36m 留空供 CT 从警家下穿回防 A 点！
+  addBlock(15.9, -24.4, 16.6, -16.5, 4.65, sandstoneMat, false, 2.36);
+  // A 小道阶梯东侧药店高墙（实景图左侧带绿色 PHARMACIE 牌子的墙面）
+  addBlock(21.3, -16.5, 22.0, -11.5, 7.2, plasterMat);
+  // A 包点南侧水泥挡土墙 & A 斜坡西侧挡土护栏（实景图中央经典水泥台边，高台上方可直接走过，下方拦住低地）
+  addBlock(16.5, -24.4, 26.0, -23.7, 2.7, sandstoneMat, false, 0);
+  addBlock(25.5, -24.0, 26.1, -16.5, 2.35, sandstoneMat, false, 0);
+  // A 小道高架桥东侧低沿（视觉护栏，可向下观察电梯位/A 斜坡或直接跳下）
+  const shortCurb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 7.5), darkWallMat);
+  shortCurb.position.set(21.34, 2.88, -20.25);
+  scene.add(shortCurb);
   addBlock(4, -13, 4.45, 3, 0.92, darkWallMat, true, 2.0);        // A 小道俯瞰中路护栏矮墙
 
-  // ==================== 3. 紧凑 Dust2 经典掩体（Xbox / A箱 / 3D蓝车 / B箱 / B车 / 棕榈树） ====================
+  // ==================== 3. 紧凑 Dust2 经典掩体（暗道左箱 / Xbox / 实景图 A 箱 & 电梯位箱 / 3D 蓝车 / B 箱） ====================
+  addBlock(-4.45, 16.5, -2.25, 18.9, 1.30, crateMat, true, 1.0);  // 中路暗道(Suicide)左半边经典木箱（右侧留宽通道直走！）
   addBlock(0.6, -4.5, 3.2, -1.8, 1.9, crateMat, true, 0.6);       // 中路 Xbox
-  addBlock(23.5, -28.5, 26.2, -25.8, 1.9, crateMat, true, 2.6);   // A 点双箱主箱
-  addBlock(26.2, -28.5, 28.0, -26.8, 1.25, greenBoxMat, true, 2.6);// A 点矮绿箱
-  addBlock(19.2, -31.2, 21.5, -29.0, 1.75, crateMat, true, 2.6);  // A 点默认/忍者箱
+  // 严格按实景图还原 A 包点中心双箱、右侧单箱、后排忍者箱与台下电梯位箱！
+  addBlock(22.2, -27.2, 24.4, -25.0, 1.55, crateMat, true, 2.7);  // A 点前排主双箱
+  addBlock(24.4, -26.8, 25.8, -25.2, 1.15, greenBoxMat, true, 2.7);// A 点前排矮箱
+  addBlock(26.4, -26.8, 28.0, -25.2, 1.45, crateMat, true, 2.7);  // A 点右侧斜坡箱
+  addBlock(18.5, -31.8, 20.8, -29.8, 1.85, crateMat, true, 2.7);  // A 点后排默认/忍者箱
+  addBlock(21.7, -23.7, 23.0, -22.3, 1.15, crateMat, true, 0);    // A 点台下电梯位箱 (Elevator!)
+  // A 斜坡顶部经典绿色油桶 & 东侧灰铁滑门装饰（还原实景图细节）
+  [29.8, 30.7].forEach((bx) => {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.95, 12), greenBoxMat);
+    barrel.position.set(bx, 2.7 + 0.48, -24.4); barrel.castShadow = true;
+    scene.add(barrel);
+  });
+  const aGate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.2, 4.6), new THREE.MeshStandardMaterial({ color: 0x7c858e, roughness: 0.72, metalness: 0.35 }));
+  aGate.position.set(32.85, 2.7 + 1.6, -25.8);
+  scene.add(aGate);
+
   addDust2Car(31.2, 0, -5.0, 0.12, 0x265480);                     // A 大蓝车（必须绕过 A 大拐角才看得到！）
   addBlock(26.8, 14.4, 29.2, 16.6, 1.75, greenBoxMat, true, 0);   // A 大蓝箱掩体 (Long Blue Box!)
   addBlock(-25.5, -22.5, -22.8, -19.8, 1.95, crateMat, true, 0.4);// B 点中心双堆箱
@@ -963,13 +1004,15 @@
   addDust2Car(-31.2, 0.4, -14.2, -0.18, 0x526478);                // B 点汽车
   addBlock(-10.5, -24.0, -8.2, -21.8, 1.65, crateMat, true, 0);   // CT 中路掩体箱
 
-  // 沙漠棕榈树
+  // 沙漠棕榈树（含 A 包点后方三棵经典棕榈树，还原实景图！）
   addPalmTree(-13, 2.8, 30, 5.8);
   addPalmTree(7, 2.8, 31, 5.6);
   addPalmTree(7.5, 1.2, 12.5, 5.2);
   addPalmTree(16, 1.4, 28, 5.8);
+  addPalmTree(22, 2.7, -32.2, 6.2);
+  addPalmTree(27.5, 2.7, -32.2, 5.8);
 
-  // 经典墙面涂鸦路标
+  // 经典墙面涂鸦路标（含实景图 A 隧道口绿色 PHARMACIE 牌）
   addWallSign('← B', -13, 4.6, 24.15, 0);
   addWallSign('A →', 6, 4.6, 24.15, 0);
   addWallSign('GOOSE', 30.5, 5.0, -32.85, 0, '#991b1b');
@@ -977,11 +1020,12 @@
   addWallSign('B SITE', -24, 3.6, -32.85, 0);
   addWallSign('A →', 9.35, 4.2, -6, -Math.PI / 2);
   addWallSign('← B', -15.35, 3.2, -18, Math.PI / 2);
-  addWallSign('LONG A', 24.5, 4.2, 10.7, 0, '#b45309');
+  addWallSign('LONG A', 24.5, 4.2, 10.9, 0, '#b45309');
+  addWallSign('PHARMACIE', 22.05, 3.3, -15.2, Math.PI / 2, '#166534');
 
   // ==================== 4. A / B 下包区 ====================
   const BOMBSITES = {
-    A: { name: 'A 包点', minX: 20, maxX: 31, minZ: -31.5, maxZ: -23, y: 2.62 },
+    A: { name: 'A 包点', minX: 18, maxX: 31, minZ: -32, maxZ: -24.5, y: 2.72 },
     B: { name: 'B 包点', minX: -30.5, maxX: -18.5, minZ: -29, maxZ: -17, y: 0.42 },
   };
   Object.entries(BOMBSITES).forEach(([key, s]) => {
@@ -1014,10 +1058,10 @@
   function clearDroppedWeapons() {
     while (droppedWeapons.length > 0) scene.remove(droppedWeapons.pop().mesh);
   }
-  function dropWeaponOnGround(weaponId, x, z) {
+  function dropWeaponOnGround(weaponId, x, z, curY = null) {
     const w = CS_WEAPONS[weaponId];
     if (!w || w.slot !== 1) return;
-    const fy = getFloorY(x, z);
+    const fy = getFloorY(x, z, curY);
     const g = new THREE.Group();
     g.position.set(x, fy + 0.10, z);
     g.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.72), new THREE.MeshStandardMaterial({ color: w.isSniper ? 0x3b4f3a : 0x263040, roughness: 0.45, metalness: 0.65 })));
@@ -1029,20 +1073,24 @@
     droppedWeapons.push({ weaponId, mesh: g, x, z });
   }
 
-  // ==================== 紧凑 68m Dust2 经典报点名 & 碰撞解析（支持悬空门楣穿行） ====================
-  function getCalloutName(x, z) {
+  // ==================== 紧凑 68m Dust2 经典报点名（支持 A 小道 / CT 下穿隧道立体区分） ====================
+  function getCalloutName(x, z, feetY = 0) {
     if (z >= 24 && x >= -16 && x <= 11) return 'T 出生点 (T Spawn)';
     if (x >= -4.5 && x <= 0.5 && z >= 14 && z < 24) return '中路暗道 (Suicide)';
-    if (x >= 18 && z <= -22) return x >= 28 ? 'A 点鹅位 (Goose)' : 'A 包点 (A Site)';
-    if (x >= 24 && z > -22 && z <= -14) return 'A 斜坡 (A Ramp)';
+    if (x >= 16.5 && z <= -24) return x >= 28 ? 'A 点鹅位 (Goose)' : 'A 包点 (A Site)';
+    if (x >= 16.5 && x <= 21.8 && z > -24 && z < -16.5) {
+      return feetY >= 1.6 ? 'A 小道高架 (Short A)' : '警家下穿隧道 (CT Underpass)';
+    }
+    if (x >= 21.8 && x < 26 && z > -24 && z <= -12) return '电梯位 / CT 过点 (Elevator / CT Cross)';
+    if (x >= 26 && z > -24 && z <= -12) return 'A 斜坡 (A Ramp)';
     if (x >= 25 && z >= 17) return 'A 大坑 (A Pit)';
     if (x >= 22 && z > 10 && z < 17) return 'A 大拐角 (Long Corner)';
-    if (x >= 26 && z > -14 && z <= 10) return 'A 大道 (Long A)';
+    if (x >= 26 && z > -12 && z <= 10) return 'A 大道 (Long A)';
     if (x >= 14 && x < 22 && z >= 8 && z <= 16) return 'A 门小黑屋 (Long Doors)';
     if (x >= 10 && x < 22 && z > 16) return 'A 门外 (Outside Long)';
-    if (x >= 4 && x < 18 && z <= -12 && z >= -19) return 'A 小道 (Short A)';
-    if (x >= 4 && x <= 9.5 && z > -12 && z <= 5) return 'A 小道直廊 (Catwalk)';
-    if (x >= 4 && x <= 21 && z < -18 && z >= -26) return 'CT 出生点 (CT Spawn)';
+    if (x >= 9.5 && x <= 21.5 && z >= -16.5 && z <= -11.5) return 'A 小道阶梯 (Short A)';
+    if (x >= 4 && x <= 9.5 && z > -16.5 && z <= 5) return 'A 小道直廊 (Catwalk)';
+    if (x >= 4 && x < 16.5 && z <= -17.3 && z >= -26.5) return 'CT 出生点 (CT Spawn)';
     if (x < 4 && x > -16 && z <= -14.5) return 'CT 中路 (CT Mid)';
     if (x <= -25 && z <= -24) return 'B 点后高台 (Back Plat)';
     if (x <= -16 && z <= -11) return 'B 包点 (B Site)';
@@ -1094,43 +1142,52 @@
     return null;
   }
 
-  // ==================== 紧凑 68m Dust2 全路点导航图 ====================
+  // ==================== 紧凑 68m Dust2 立体双层路点导航图（CT 警家经 A 小道下方隧道回防 A 点！） ====================
   const WAYPOINTS = [
-    { id: 't_spawn',    x: -2,   z: 28,   links: ['suicide', 'out_btun', 'out_long'] },
-    { id: 'suicide',    x: -2,   z: 19,   links: ['t_spawn', 'top_mid'] },
-    { id: 'top_mid',    x: -2,   z: 9.5,  links: ['suicide', 'mid_center', 'cat_ramp'] },
-    { id: 'mid_center', x: -1.5, z: -4,   links: ['top_mid', 'lower_tun', 'mid_door'] },
-    { id: 'mid_door',   x: -0.5, z: -14.2,links: ['mid_center', 'ct_mid'] },
-    { id: 'ct_mid',     x: -4.5, z: -19,  links: ['mid_door', 'ct_spawn', 'b_doors'] },
-    { id: 'ct_spawn',   x: 11,   z: -22,  links: ['ct_mid', 'a_cross'] },
-    { id: 'a_cross',    x: 28,   z: -18,  links: ['ct_spawn', 'a_long', 'a_ramp'] },
-    { id: 'a_ramp',     x: 29.5, z: -20,  links: ['a_cross', 'a_site', 'a_plant'] },
-    { id: 'a_site',     x: 25,   z: -24.8,links: ['a_ramp', 'a_plant', 'short_a'] },
-    { id: 'a_plant',    x: 27.5, z: -30.2,links: ['a_site', 'a_ramp'] },
-    { id: 'cat_ramp',   x: 6.8,  z: 5,    links: ['top_mid', 'catwalk'] },
-    { id: 'catwalk',    x: 6.8,  z: -8,   links: ['cat_ramp', 'short_a'] },
-    { id: 'short_a',    x: 15,   z: -16,  links: ['catwalk', 'a_site'] },
-    { id: 'out_long',   x: 17,   z: 26,   links: ['t_spawn', 'long_in'] },
-    { id: 'long_in',    x: 18,   z: 16,   links: ['out_long', 'long_room'] },
-    { id: 'long_room',  x: 18.5, z: 12,   links: ['long_in', 'long_door'] },
-    { id: 'long_door',  x: 24.5, z: 12,   links: ['long_room', 'long_turn'] },
-    { id: 'long_turn',  x: 30.2, z: 11.8, links: ['long_door', 'a_long'] },
-    { id: 'a_long',     x: 28.2, z: -4,   links: ['long_turn', 'a_cross'] },
-    { id: 'out_btun',   x: -26,  z: 26,   links: ['t_spawn', 'up_btun'] },
-    { id: 'up_btun',    x: -27,  z: 4,    links: ['out_btun', 'lower_tun', 'b_exit'] },
-    { id: 'lower_tun',  x: -15,  z: -4.5, links: ['up_btun', 'mid_center'] },
-    { id: 'b_exit',     x: -27,  z: -9.5, links: ['up_btun', 'b_site'] },
-    { id: 'b_site',     x: -26,  z: -18,  links: ['b_exit', 'b_plant', 'b_doors'] },
-    { id: 'b_plant',    x: -25,  z: -25,  links: ['b_site', 'b_doors'] },
-    { id: 'b_doors',    x: -16,  z: -15,  links: ['b_site', 'b_plant', 'ct_mid'] },
+    { id: 't_spawn',      x: -1.0, y: 2.8, z: 28,    links: ['suicide', 'out_btun', 'out_long'] },
+    { id: 'suicide',      x: -0.9, y: 1.0, z: 19,    links: ['t_spawn', 'top_mid'] },
+    { id: 'top_mid',      x: -1.2, y: 1.2, z: 9.5,   links: ['suicide', 'mid_center', 'cat_ramp'] },
+    { id: 'mid_center',   x: -1.5, y: 0.4, z: -4,    links: ['top_mid', 'lower_tun', 'mid_door'] },
+    { id: 'mid_door',     x: -0.5, y: 0.0, z: -14.2, links: ['mid_center', 'ct_mid'] },
+    { id: 'ct_mid',       x: -4.5, y: 0.0, z: -19,   links: ['mid_door', 'ct_spawn', 'b_doors'] },
+    { id: 'ct_spawn',     x: 10.5, y: 0.0, z: -21,   links: ['ct_mid', 'ct_underpass'] },
+    { id: 'ct_underpass', x: 19.0, y: 0.0, z: -20.5, links: ['ct_spawn', 'ct_elevator'] },
+    { id: 'ct_elevator',  x: 23.8, y: 0.0, z: -19.5, links: ['ct_underpass', 'a_cross'] },
+    { id: 'a_cross',      x: 24.5, y: 0.0, z: -14.0, links: ['ct_elevator', 'a_ramp_bot', 'a_long'] },
+    { id: 'a_ramp_bot',   x: 29.2, y: 0.3, z: -13.5, links: ['a_cross', 'a_long', 'a_ramp'] },
+    { id: 'a_ramp',       x: 29.5, y: 1.7, z: -19.5, links: ['a_ramp_bot', 'a_ramp_top'] },
+    { id: 'a_ramp_top',   x: 29.5, y: 2.7, z: -25.8, links: ['a_ramp', 'a_site', 'a_plant'] },
+    { id: 'a_site',       x: 25.5, y: 2.7, z: -28.8, links: ['a_ramp_top', 'a_plant', 'short_exit'] },
+    { id: 'a_plant',      x: 27.5, y: 2.7, z: -30.5, links: ['a_site', 'a_ramp_top'] },
+    { id: 'cat_ramp',     x: 6.8,  y: 1.6, z: 5,     links: ['top_mid', 'catwalk'] },
+    { id: 'catwalk',      x: 6.8,  y: 2.0, z: -8,    links: ['cat_ramp', 'cat_turn'] },
+    { id: 'cat_turn',     x: 7.0,  y: 2.0, z: -14.0, links: ['catwalk', 'short_stairs'] },
+    { id: 'short_stairs', x: 14.5, y: 2.5, z: -14.0, links: ['cat_turn', 'short_corner'] },
+    { id: 'short_corner', x: 19.0, y: 2.7, z: -14.0, links: ['short_stairs', 'short_bridge'] },
+    { id: 'short_bridge', x: 19.0, y: 2.7, z: -19.5, links: ['short_corner', 'short_exit'] },
+    { id: 'short_exit',   x: 19.5, y: 2.7, z: -26.0, links: ['short_bridge', 'a_site'] },
+    { id: 'out_long',     x: 17,   y: 1.4, z: 26,    links: ['t_spawn', 'long_in'] },
+    { id: 'long_in',      x: 18,   y: 1.4, z: 16,    links: ['out_long', 'long_room'] },
+    { id: 'long_room',    x: 18.5, y: 1.4, z: 12,    links: ['long_in', 'long_door'] },
+    { id: 'long_door',    x: 24.5, y: 0.4, z: 12,    links: ['long_room', 'long_turn'] },
+    { id: 'long_turn',    x: 30.2, y: 0.0, z: 11.8,  links: ['long_door', 'a_long'] },
+    { id: 'a_long',       x: 28.2, y: 0.0, z: -4,    links: ['long_turn', 'a_ramp_bot', 'a_cross'] },
+    { id: 'out_btun',     x: -26,  y: 1.6, z: 26,    links: ['t_spawn', 'up_btun'] },
+    { id: 'up_btun',      x: -27,  y: 1.4, z: 4,     links: ['out_btun', 'lower_tun', 'b_exit'] },
+    { id: 'lower_tun',    x: -15,  y: 0.9, z: -4.5,  links: ['up_btun', 'mid_center'] },
+    { id: 'b_exit',       x: -27,  y: 0.9, z: -9.5,  links: ['up_btun', 'b_site'] },
+    { id: 'b_site',       x: -26,  y: 0.4, z: -18,   links: ['b_exit', 'b_plant', 'b_doors'] },
+    { id: 'b_plant',      x: -25,  y: 0.4, z: -25,   links: ['b_site', 'b_doors'] },
+    { id: 'b_doors',      x: -16,  y: 0.4, z: -15,   links: ['b_site', 'b_plant', 'ct_mid'] },
   ];
   const wpMap = Object.create(null);
   WAYPOINTS.forEach((w) => { wpMap[w.id] = w; });
 
-  function nearestWaypoint(x, z) {
+  function nearestWaypoint(x, z, y = null) {
     let best = WAYPOINTS[0], bestD = Infinity;
     for (const w of WAYPOINTS) {
-      const d = (w.x - x) * (w.x - x) + (w.z - z) * (w.z - z);
+      const dy = y !== null ? (w.y - y) * 5.0 : 0;
+      const d = (w.x - x) * (w.x - x) + (w.z - z) * (w.z - z) + dy * dy;
       if (d < bestD) { bestD = d; best = w; }
     }
     return best.id;
@@ -1402,11 +1459,11 @@
 
     // 紧凑 68m Dust2 经典防守站位与进攻出生点
     const ctAssignments = [
-      { x: 29,   z: -30.2,goal: 'a_site' },   // A 点鹅位/斜坡
-      { x: 19,   z: -24, goal: 'short_a' },  // A 小道守点
-      { x: -4.5, z: -20, goal: 'ct_mid' },   // 中门狙位
-      { x: -28,  z: -28, goal: 'b_site' },   // B 点后高台
-      { x: -19,  z: -18, goal: 'b_doors' },  // B 门防守
+      { x: 29,   z: -30.2, goal: 'a_site' },      // A 点鹅位/斜坡
+      { x: 19.5, z: -26.0, goal: 'short_bridge' },// A 小道守点
+      { x: -4.5, z: -19.5, goal: 'ct_mid' },      // 中门狙位
+      { x: -28,  z: -28,   goal: 'b_site' },      // B 点后高台
+      { x: -19,  z: -18,   goal: 'b_doors' },     // B 门防守
     ];
     const tSiteChoice = Math.random() < 0.5 ? 'A' : 'B';
     const tAssignments = [
@@ -1414,7 +1471,7 @@
       { x: -4, z: 30, goal: tSiteChoice === 'A' ? 'a_site' : 'b_site' },
       { x: 1,  z: 29, goal: tSiteChoice === 'A' ? 'a_long' : 'b_exit' },
       { x: 5,  z: 30, goal: 'mid_center' },
-      { x: -11,z: 30, goal: tSiteChoice === 'A' ? 'short_a' : 'b_doors' },
+      { x: -11,z: 30, goal: tSiteChoice === 'A' ? 'short_bridge' : 'b_doors' },
     ];
     const list = enemySide === 'CT' ? ctAssignments : tAssignments;
 
@@ -1498,7 +1555,7 @@
         plantProgress: 0,
       };
       hitMeshes.forEach((m) => { m.userData.bot = bot; });
-      bot.path = findPath(nearestWaypoint(cfg.x, cfg.z), cfg.goal);
+      bot.path = findPath(nearestWaypoint(cfg.x, cfg.z, root.position.y), cfg.goal);
       bots.push(bot);
     });
   }
@@ -1513,7 +1570,7 @@
         const dz = origin.z - b.root.position.z;
         b.root.rotation.y = Math.atan2(dx, dz);
         if (!state.bombPlanted && b.path.length === 0 && Math.random() < 0.45) {
-          b.path = findPath(nearestWaypoint(b.root.position.x, b.root.position.z), nearestWaypoint(origin.x, origin.z));
+          b.path = findPath(nearestWaypoint(b.root.position.x, b.root.position.z, b.root.position.y), nearestWaypoint(origin.x, origin.z, origin.y - 1.5));
         }
       }
     }
@@ -1771,17 +1828,17 @@
     cs2VitalsCard.classList.toggle('ct-theme', isCT);
     cs2AmmoCard.classList.toggle('ct-theme', isCT);
 
-    // 紧凑 68m Dust2 出生点（T 家出生在 Suicide 跳台后方，开局被悬空墙遮挡中门，直走即可跳下暗道！）
+    // 紧凑 68m Dust2 出生点（T 家正对暗道右侧通路直跳，CT 出生在警家可直接从 A 小道下方隧道回防 A 点！）
     if (state.playerSide === 'T') {
-      const fy = getFloorY(-2, 28.5);
+      const fy = getFloorY(-1.0, 28.5, 2.8);
       state.playerFeetY = fy;
-      camera.position.set(-2, fy + CONFIG.standEye, 28.5);
+      camera.position.set(-1.0, fy + CONFIG.standEye, 28.5);
       state.yaw = 0;
     } else {
-      const fy = getFloorY(11, -22);
+      const fy = getFloorY(10.5, -21, 0);
       state.playerFeetY = fy;
-      camera.position.set(11, fy + CONFIG.standEye, -22);
-      state.yaw = Math.PI * 0.5;
+      camera.position.set(10.5, fy + CONFIG.standEye, -21);
+      state.yaw = -Math.PI * 0.5;
     }
     state.pitch = 0;
     state.velocity.set(0, 0, 0);
@@ -1841,7 +1898,7 @@
   }
 
   function plantC4At(pos, siteKey, isPlayer) {
-    const fy = getFloorY(pos.x, pos.z);
+    const fy = getFloorY(pos.x, pos.z, isPlayer ? state.playerFeetY : pos.y);
     state.bombPlanted = true;
     state.bombDropped = false;
     state.bombSite = siteKey;
@@ -1867,7 +1924,7 @@
     bots.forEach((b) => {
       if (b.alive && b.side === 'CT') {
         b.goalWp = goalWp;
-        b.path = findPath(nearestWaypoint(b.root.position.x, b.root.position.z), goalWp);
+        b.path = findPath(nearestWaypoint(b.root.position.x, b.root.position.z, b.root.position.y), goalWp);
       }
     });
     updateVitalsHud();
@@ -2195,12 +2252,12 @@
       addMoney(wep.killReward || 300);
       addKillFeed('你 (1v5)', state.playerSide, bot.name, bot.side, wep.name, isHead);
 
-      dropWeaponOnGround(bot.weaponId, bot.root.position.x, bot.root.position.z);
+      dropWeaponOnGround(bot.weaponId, bot.root.position.x, bot.root.position.z, bot.root.position.y);
 
       if (bot.hasC4 && !state.bombPlanted) {
         bot.hasC4 = false;
         state.bombDropped = true;
-        const fy = getFloorY(bot.root.position.x, bot.root.position.z);
+        const fy = getFloorY(bot.root.position.x, bot.root.position.z, bot.root.position.y);
         state.bombPos.set(bot.root.position.x, fy, bot.root.position.z);
         worldC4Mesh.position.set(bot.root.position.x, fy, bot.root.position.z);
         worldC4Mesh.visible = true;
@@ -2208,7 +2265,7 @@
         showToast('📦 敌方带包者阵亡，C4 已掉落地面！');
         const nextCarrier = bots.find((b) => b.alive && b.side === 'T');
         if (nextCarrier) {
-          nextCarrier.path = findPath(nearestWaypoint(nextCarrier.root.position.x, nextCarrier.root.position.z), nearestWaypoint(state.bombPos.x, state.bombPos.z));
+          nextCarrier.path = findPath(nearestWaypoint(nextCarrier.root.position.x, nextCarrier.root.position.z, nextCarrier.root.position.y), nearestWaypoint(state.bombPos.x, state.bombPos.z, state.bombPos.y));
         }
       }
 
@@ -2255,8 +2312,8 @@
         bot.mats[3].emissiveIntensity = Math.max(0, (bot.hitFlash / 0.14) * 0.6);
       } else bot.mats[3].emissiveIntensity = 0;
 
-      // 实时贴合 Dust2 真实地面高程，并在装包 / 拆包时做出真实下蹲动作！
-      const targetBotY = getFloorY(bot.root.position.x, bot.root.position.z);
+      // 实时贴合 Dust2 双层地形高程（支持警家下穿隧道 & A 小道高架桥），并在装包 / 拆包时做出真实下蹲动作！
+      const targetBotY = getFloorY(bot.root.position.x, bot.root.position.z, bot.root.position.y);
       bot.root.position.y = THREE.MathUtils.lerp(bot.root.position.y, targetBotY, Math.min(1, 18 * dt));
       const botCrouching = bot.plantProgress > 0 || state.botDefusing === bot;
       bot.bodyPivot.position.y = THREE.MathUtils.lerp(bot.bodyPivot.position.y, botCrouching ? -0.46 : 0, Math.min(1, 14 * dt));
@@ -2317,7 +2374,7 @@
         if (dC4 < 2.2) {
           bot.hasC4 = true; state.bombDropped = false; worldC4Mesh.visible = false;
           const siteWp = bot.targetSite === 'A' ? 'a_plant' : 'b_plant';
-          bot.path = findPath(nearestWaypoint(bot.root.position.x, bot.root.position.z), siteWp);
+          bot.path = findPath(nearestWaypoint(bot.root.position.x, bot.root.position.z, bot.root.position.y), siteWp);
         }
       }
 
@@ -2397,10 +2454,10 @@
       radarCtx.fillRect(toX(f.x1), toY(f.z1), toX(f.x2) - toX(f.x1), toY(f.z2) - toY(f.z1));
     }
 
-    // 建筑墙体（跳过悬空门楣，让雷达清楚看到 Suicide 暗道连通！）
+    // 建筑墙体（跳过悬空门楣与高架桥上层墙，让雷达清楚看到 Suicide 暗道与警家下穿隧道连通！）
     radarCtx.fillStyle = '#0c1017';
     for (const b of wallColliders) {
-      if (b.isCrate || b.minY >= 3.0) continue;
+      if (b.isCrate || b.minY >= 2.2) continue;
       radarCtx.fillRect(toX(b.minX), toY(b.minZ), toX(b.maxX) - toX(b.minX), toY(b.maxZ) - toY(b.minZ));
     }
 
@@ -2444,7 +2501,7 @@
     radarCtx.arc(px, py, 3.6, 0, Math.PI * 2);
     radarCtx.fill();
 
-    radarLoc.textContent = getCalloutName(camera.position.x, camera.position.z);
+    radarLoc.textContent = getCalloutName(camera.position.x, camera.position.z, state.playerFeetY);
   }
 
   // ==================== 输入与事件 ====================
@@ -2770,17 +2827,17 @@
       camera.position.z += state.velocity.z * dt;
       resolveHorizontalCollision(camera.position, CONFIG.playerRadius, state.playerFeetY);
 
-      // 防止玩家从低地直接穿台阶爬上 1.3m+ 的高墙（如从 CT 家穿墙上 A 点高台；需走斜坡或跳）
-      const nextFloorY = getFloorY(camera.position.x, camera.position.z);
+      // 防止玩家从低地直接穿台阶爬上 1.3m+ 的高墙（同时支持穿过 A 小道下方隧道！）
+      const nextFloorY = getFloorY(camera.position.x, camera.position.z, state.playerFeetY);
       if (nextFloorY > state.playerFeetY + 0.95) {
         camera.position.x = prevX;
         camera.position.z = prevZ;
       }
 
-      const groundY = getFloorY(camera.position.x, camera.position.z);
+      const groundY = getFloorY(camera.position.x, camera.position.z, state.playerFeetY);
       if (state.grounded) {
         if (state.playerFeetY > groundY + 0.45) {
-          // 从高台（如 A 点向 CT 家）跳下/掉落
+          // 从高台（如 A 点/小道向电梯位、T 家向暗道）跳下/掉落
           state.grounded = false;
           state.velY = 0;
         } else {
@@ -2789,6 +2846,17 @@
       } else {
         state.velY -= CONFIG.gravity * dt;
         state.playerFeetY += state.velY * dt;
+        // 若在 A 小道下方隧道内起跳，头部撞到桥底平滑回落不穿模
+        if (state.velY > 0) {
+          for (const oc of overpassCeilings) {
+            if (camera.position.x >= oc.x1 && camera.position.x <= oc.x2 &&
+                camera.position.z >= oc.z1 && camera.position.z <= oc.z2 &&
+                state.playerFeetY < oc.ceilingY && state.playerFeetY + 1.66 >= oc.ceilingY) {
+              state.playerFeetY = oc.ceilingY - 1.66;
+              state.velY = 0;
+            }
+          }
+        }
         if (state.playerFeetY <= groundY) {
           state.playerFeetY = groundY;
           state.velY = 0;
