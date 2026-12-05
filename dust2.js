@@ -105,8 +105,33 @@
       auto: false, speed: 5.5, isMelee: true, range: 2.6,
       desc: '移速最快 · F转刀 · 击杀+$1500',
     },
+    smoke: {
+      id: 'smoke', name: '烟雾弹 Smoke', short: '烟', slot: 4, cat: 'grenade', side: 'BOTH', price: 300, maxCarry: 1,
+      auto: false, speed: 5.3, isGrenade: true, nadeType: 'smoke',
+      desc: '隔断敌我视野并熄灭火焰 · 持续18秒',
+    },
+    flash: {
+      id: 'flash', name: '闪光弹 Flash', short: '闪', slot: 4, cat: 'grenade', side: 'BOTH', price: 200, maxCarry: 2,
+      auto: false, speed: 5.3, isGrenade: true, nadeType: 'flash',
+      desc: '强光致盲敌人(最多2颗) · 背身可躲闪',
+    },
+    he: {
+      id: 'he', name: '高爆手雷 HE', short: '雷', slot: 4, cat: 'grenade', side: 'BOTH', price: 300, maxCarry: 1, killReward: 300,
+      auto: false, speed: 5.3, isGrenade: true, nadeType: 'he',
+      desc: '高爆范围杀伤 · 可炸散烟雾弹',
+    },
+    molotov: {
+      id: 'molotov', name: '燃烧瓶 Molotov', short: '火', slot: 4, cat: 'grenade', side: 'T', price: 400, maxCarry: 1, killReward: 300,
+      auto: false, speed: 5.3, isGrenade: true, nadeType: 'fire',
+      desc: '落地铺火清点逼位 · 持续7秒',
+    },
+    incgrenade: {
+      id: 'incgrenade', name: '燃烧弹 Incendiary', short: '火', slot: 4, cat: 'grenade', side: 'CT', price: 500, maxCarry: 1, killReward: 300,
+      auto: false, speed: 5.3, isGrenade: true, nadeType: 'fire',
+      desc: '落地铺火封锁路口 · 持续7秒',
+    },
     c4: {
-      id: 'c4', name: 'C4 炸弹', slot: 4, cat: 'c4', side: 'T', price: 0, killReward: 0,
+      id: 'c4', name: 'C4 炸弹', slot: 5, cat: 'c4', side: 'T', price: 0, killReward: 0,
       auto: false, speed: 5.4, isC4: true,
       desc: '在 A/B 包点长按 E 安装',
     },
@@ -161,10 +186,17 @@
     playerDeaths: 0,
     playerHeadshots: 0,
 
-    slots: { 1: null, 2: null, 3: 'knife', 4: 'c4' },
+    slots: { 1: null, 2: null, 3: 'knife', 4: null, 5: 'c4' },
+    grenades: { smoke: 0, flash: 0, he: 0, fire: 0 },
     ammo: {},
     activeSlot: 2,
     prevSlot: 3,
+    playerBlindTimer: 0,
+    playerBlindMax: 1,
+    fireTickTimer: 0,
+    nadeThrowAnim: 0,
+    crosshairStyle: 'crossdot',
+    crosshairColor: '#22ff7a',
     scopeLevel: 0,
     currentFov: 75,
     reloading: false,
@@ -238,6 +270,8 @@
   // ==================== DOM 引用 ====================
   const container = document.getElementById('game-container');
   const dmgVignette = document.getElementById('damage-vignette');
+  const smokeOverlay = document.getElementById('smoke-overlay');
+  const flashOverlay = document.getElementById('flash-overlay');
   const overlay = document.getElementById('overlay');
   const buyMenu = document.getElementById('buy-menu');
   const scoreboard = document.getElementById('scoreboard');
@@ -253,6 +287,9 @@
   const optSensNum = document.getElementById('opt-sens-num');
   const valSens = document.getElementById('val-sens');
   const optSound = document.getElementById('opt-sound');
+  const optChStyle = document.getElementById('opt-ch-style');
+  const optChColor = document.getElementById('opt-ch-color');
+  const chPreview = document.getElementById('ch-preview');
 
   const pipsT = document.getElementById('pips-t');
   const pipsCT = document.getElementById('pips-ct');
@@ -298,6 +335,9 @@
   const slot1Name = document.getElementById('slot-1-name');
   const slot2Name = document.getElementById('slot-2-name');
   const slot4El = document.getElementById('slot-4-el');
+  const slot4Name = document.getElementById('slot-4-name');
+  const slot5El = document.getElementById('slot-5-el');
+  const hudNadeBar = document.getElementById('hud-nade-bar');
   const hudWeaponName = document.getElementById('hud-weapon-name');
   const hudMag = document.getElementById('hud-mag');
   const hudRes = document.getElementById('hud-res');
@@ -310,6 +350,8 @@
   const buySmgsEl = document.getElementById('buy-smgs');
   const buyRiflesEl = document.getElementById('buy-rifles');
   const buyGearEl = document.getElementById('buy-gear');
+  const buyGrenadesEl = document.getElementById('buy-grenades');
+  const buyNadeCap = document.getElementById('buy-nade-cap');
 
   let hitmarkerTimer = null;
   let sensToastTimer = null;
@@ -516,6 +558,81 @@
   function playDefuseStartSound() {
     playTone(1380, 0.06, 0.24, 'square');
     setTimeout(() => playTone(1820, 0.07, 0.20, 'square'), 75);
+  }
+
+  // ==================== 4 大战术道具专属 WebAudio 音效 ====================
+  function playNadeBounceSound(pos) {
+    if (!state.soundEnabled) return;
+    const dist = pos.distanceTo(camera.position);
+    if (dist > 34) return;
+    const vol = Math.pow(1 - dist / 34, 1.4) * 0.22;
+    playTone(1420 + Math.random() * 260, 0.045, vol, 'triangle', 760);
+  }
+
+  function playSmokeBloomSound(dist) {
+    if (!state.soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx || dist > 48) return;
+    const vol = Math.pow(1 - dist / 48, 1.2) * 0.34;
+    const now = audioCtx.currentTime;
+    const dur = 1.05;
+    const len = Math.floor(audioCtx.sampleRate * dur);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.min(1, i / (len * 0.12)) * Math.exp(-i / (len * 0.45));
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const bp = audioCtx.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1150, now); bp.frequency.exponentialRampToValueAtTime(380, now + dur);
+    const g = audioCtx.createGain(); g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(bp).connect(g).connect(audioCtx.destination);
+    src.start(now);
+  }
+
+  function playFlashBangSound(dist, selfBlindIntensity) {
+    if (!state.soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx || dist > 54) return;
+    const vol = Math.pow(1 - dist / 54, 1.1) * 0.48;
+    playTone(2400, 0.14, vol, 'sawtooth', 380);
+    playTone(190, 0.22, vol * 0.9, 'triangle', 48);
+    if (selfBlindIntensity > 0.35) {
+      playTone(3950, Math.min(2.2, selfBlindIntensity * 1.9), Math.min(0.24, selfBlindIntensity * 0.22), 'sine', 3780);
+    }
+  }
+
+  function playHEExplosionSound(dist) {
+    if (!state.soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx || dist > 62) return;
+    const vol = Math.pow(1 - dist / 62, 1.1) * 0.65;
+    const now = audioCtx.currentTime;
+    const dur = 0.62;
+    const len = Math.floor(audioCtx.sampleRate * dur);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(980, now); lp.frequency.exponentialRampToValueAtTime(110, now + dur);
+    const g = audioCtx.createGain(); g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(lp).connect(g).connect(audioCtx.destination);
+    src.start(now);
+    playTone(125, 0.45, vol, 'sawtooth', 26);
+  }
+
+  function playFireIgniteSound(dist) {
+    if (!state.soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx || dist > 48) return;
+    const vol = Math.pow(1 - dist / 48, 1.2) * 0.36;
+    playTone(2800, 0.06, vol * 0.6, 'square', 900);
+    playTone(240, 0.35, vol, 'sawtooth', 95);
+  }
+
+  function playSteamHissSound(dist) {
+    if (!state.soundEnabled || dist > 46) return;
+    playSmokeBloomSound(dist * 0.75);
+    playTone(1850, 0.16, 0.16, 'sine', 620);
   }
 
   function playC4Beep(urgent) { playTone(urgent ? 3180 : 2850, 0.075, 0.24, 'square'); }
@@ -1383,6 +1500,24 @@
   c4Screen.position.set(0, 0.025, 0.042); c4ViewModel.add(c4Screen);
   gunPivot.add(c4ViewModel);
 
+  // 第一人称 3D 战术道具手持模型（自动切换烟/闪/雷/燃烧瓶/燃烧弹外观！）
+  const nadeViewModel = new THREE.Group();
+  nadeViewModel.position.set(-0.04, -0.04, 0.02);
+  const nadeBodyMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.45, metalness: 0.45 });
+  const nadeBandMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.4 });
+  const nadeCylMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.13, 14), nadeBodyMat);
+  nadeViewModel.add(nadeCylMesh);
+  const nadeBandMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.026, 14), nadeBandMat);
+  nadeBandMesh.position.y = 0.015; nadeViewModel.add(nadeBandMesh);
+  const nadeSphereMesh = new THREE.Mesh(new THREE.SphereGeometry(0.044, 14, 12), nadeBodyMat);
+  nadeSphereMesh.visible = false; nadeViewModel.add(nadeSphereMesh);
+  const nadeCapMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.045, 10), mSteel);
+  nadeCapMesh.position.y = 0.082; nadeViewModel.add(nadeCapMesh);
+  const nadeFlameMesh = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.055, 8), new THREE.MeshBasicMaterial({ color: 0xff8a1e }));
+  nadeFlameMesh.position.y = 0.115; nadeFlameMesh.visible = false; nadeViewModel.add(nadeFlameMesh);
+  nadeViewModel.visible = false;
+  gunPivot.add(nadeViewModel);
+
   const muzzleAnchor = new THREE.Object3D();
   muzzleAnchor.position.set(0, 0.015, -0.68);
   gunPivot.add(muzzleAnchor);
@@ -1644,6 +1779,7 @@
         stepTimer: 0.1 + Math.random() * 0.28,
         soundCooldown: 0,
         hurtAlertTimer: 0,
+        blindTimer: 0,
         lookTargetYaw: null,
         lookTimer: 0,
       };
@@ -1709,7 +1845,69 @@
     if (scoped) scopeZoom.textContent = lvl === 1 ? '2.5x' : '5.0x';
   }
 
+  // ==================== 4 大战术道具背包管理与手持模型 ====================
+  function getFireNadeId() { return state.playerSide === 'T' ? 'molotov' : 'incgrenade'; }
+  function totalGrenades() {
+    return state.grenades.smoke + state.grenades.flash + state.grenades.he + state.grenades.fire;
+  }
+  function getOwnedGrenadeIds() {
+    const arr = [];
+    if (state.grenades.smoke > 0) arr.push('smoke');
+    if (state.grenades.flash > 0) arr.push('flash');
+    if (state.grenades.he > 0) arr.push('he');
+    if (state.grenades.fire > 0) arr.push(getFireNadeId());
+    return arr;
+  }
+  function syncGrenadeSlot() {
+    const owned = getOwnedGrenadeIds();
+    if (owned.length === 0) {
+      state.slots[4] = null;
+    } else if (!owned.includes(state.slots[4])) {
+      state.slots[4] = owned[0];
+    }
+  }
+  function updateNadeViewModel(nadeId) {
+    if (!nadeId || !CS_WEAPONS[nadeId]) return;
+    const isHE = nadeId === 'he';
+    const isMolotov = nadeId === 'molotov';
+    nadeCylMesh.visible = !isHE;
+    nadeBandMesh.visible = !isHE && !isMolotov;
+    nadeSphereMesh.visible = isHE;
+    nadeFlameMesh.visible = isMolotov;
+    if (nadeId === 'smoke') {
+      nadeBodyMat.color.setHex(0x64748b); nadeBandMat.color.setHex(0xf1f5f9);
+    } else if (nadeId === 'flash') {
+      nadeBodyMat.color.setHex(0x94a3b8); nadeBandMat.color.setHex(0x38bdf8);
+    } else if (nadeId === 'he') {
+      nadeBodyMat.color.setHex(0x3f5236);
+    } else if (nadeId === 'molotov') {
+      nadeBodyMat.color.setHex(0xb45309);
+    } else {
+      nadeBodyMat.color.setHex(0x475569); nadeBandMat.color.setHex(0xef4444);
+    }
+  }
+  function equipGrenadeById(nadeId) {
+    const w = CS_WEAPONS[nadeId];
+    if (!w || !w.isGrenade || state.grenades[w.nadeType] <= 0) return false;
+    state.slots[4] = nadeId;
+    switchSlot(4, true);
+    return true;
+  }
+  function cycleGrenade() {
+    const owned = getOwnedGrenadeIds();
+    if (owned.length === 0) return;
+    if (state.activeSlot !== 4) {
+      syncGrenadeSlot();
+      switchSlot(4, true);
+      return;
+    }
+    const idx = owned.indexOf(state.slots[4]);
+    state.slots[4] = owned[(idx + 1) % owned.length];
+    switchSlot(4, true);
+  }
+
   function switchSlot(slot, force = false) {
+    if (slot === 4) syncGrenadeSlot();
     if (!state.slots[slot]) return;
     if (!force && slot === state.activeSlot) return;
     if (slot !== state.activeSlot) state.prevSlot = state.activeSlot;
@@ -1735,6 +1933,8 @@
     awpModel.visible = Boolean(w.isSniper);
     awpStockMat.color.setHex(w.isLightSniper ? 0x4b5563 : 0x3b4f3a);
     butterflyModel.visible = Boolean(w.isMelee);
+    nadeViewModel.visible = Boolean(w.isGrenade);
+    if (w.isGrenade) updateNadeViewModel(w.id);
     c4ViewModel.visible = Boolean(w.isC4);
     gunPivot.visible = true;
     elCrosshair.style.opacity = '1';
@@ -1743,6 +1943,8 @@
       state.knifeFlipTimer = 0.50;
       state.camRoll = -0.022;
       if (!force) playButterflyEquipSound();
+    } else if (w.isGrenade) {
+      if (!force) playMetalClick(2150, 0.13);
     } else if (w.isSniper) {
       muzzleAnchor.position.set(0, 0.02, -0.92);
       if (!force) playMetalClick(1280, 0.14);
@@ -1870,6 +2072,24 @@
         addMoney(-400); state.defuseKit = true; updateVitalsHud(); playTone(980, 0.07, 0.15);
       }));
     }
+
+    // 05 · 4 大 CS2 战术道具（最多携带 4 颗：烟/闪x2/雷/火）
+    const totalNades = totalGrenades();
+    buyNadeCap.textContent = `${totalNades}/4`;
+    buyGrenadesEl.innerHTML = '';
+    ['smoke', 'flash', 'he', getFireNadeId()].forEach((id) => {
+      const w = CS_WEAPONS[id];
+      const count = state.grenades[w.nadeType];
+      const maxed = count >= w.maxCarry || totalNades >= 4;
+      const badge = count > 0 ? ` (${count}/${w.maxCarry})` : '';
+      buyGrenadesEl.appendChild(makeItem(w.name + badge, w.desc, w.price, maxed, () => {
+        addMoney(-w.price);
+        state.grenades[w.nadeType]++;
+        state.slots[4] = id;
+        updateWeaponHud();
+        playTone(1080, 0.06, 0.14);
+      }));
+    });
   }
 
   function toggleBuyMenu(force) {
@@ -1886,26 +2106,31 @@
   // ==================== 回合初始化、结算与 C4 ====================
   function startRound(resetMatch = false) {
     clearDroppedWeapons();
+    clearWorldUtility();
     if (resetMatch) {
       state.scoreT = 0; state.scoreCT = 0; state.roundNum = 1;
       state.lossStreakT = 0; state.lossStreakCT = 0;
       state.money = 800; state.armor = 0; state.helmet = false; state.defuseKit = false;
       state.playerKills = 0; state.playerDeaths = 0; state.playerHeadshots = 0;
       botProfiles.forEach((p) => { p.kills = 0; p.deaths = 0; p.hs = 0; p.money = 800; });
-      state.slots = { 1: null, 2: null, 3: 'knife', 4: state.playerSide === 'T' ? 'c4' : null };
+      state.grenades = { smoke: 0, flash: 0, he: 0, fire: 0 };
+      state.slots = { 1: null, 2: null, 3: 'knife', 4: null, 5: state.playerSide === 'T' ? 'c4' : null };
       state.ammo = {};
       giveWeapon(state.playerSide === 'T' ? 'glock' : 'usps', true);
     } else {
       if (!state.alive) {
         state.slots[1] = null; state.armor = 0; state.helmet = false; state.defuseKit = false;
+        state.grenades = { smoke: 0, flash: 0, he: 0, fire: 0 };
+        state.slots[4] = null;
         giveWeapon(state.playerSide === 'T' ? 'glock' : 'usps', true);
       } else {
         [1, 2].forEach((s) => {
           const id = state.slots[s];
           if (id && CS_WEAPONS[id]) state.ammo[id] = { mag: CS_WEAPONS[id].mag, res: CS_WEAPONS[id].reserve };
         });
+        syncGrenadeSlot();
       }
-      state.slots[4] = state.playerSide === 'T' ? 'c4' : null;
+      state.slots[5] = state.playerSide === 'T' ? 'c4' : null;
     }
 
     state.hp = 100;
@@ -1924,7 +2149,10 @@
     state.spectatingBomb = false;
     state.spectateAngle = 0;
     state.reloading = false;
-    state.velY = 0; state.grounded = true;
+    state.playerBlindTimer = 0;
+    flashOverlay.style.opacity = '0';
+    smokeOverlay.style.opacity = '0';
+    state.velY = 0; state.grounded = true; state.jumpBuffer = 0; state.coyoteTimer = 0;
     setScopeLevel(0);
     worldC4Mesh.visible = false;
     roundBanner.classList.remove('show');
@@ -2018,7 +2246,7 @@
 
     if (isPlayer) {
       state.hasC4 = false;
-      state.slots[4] = null;
+      state.slots[5] = null;
       addMoney(300);
       switchSlot(state.slots[1] ? 1 : 2, true);
       showToast(`C4 已安装在 ${siteKey} 包点！+$300`);
@@ -2056,10 +2284,23 @@
   }
 
   function updateWeaponHud() {
+    syncGrenadeSlot();
     const w = getActiveWeapon();
     slot1Name.textContent = state.slots[1] ? CS_WEAPONS[state.slots[1]].name : '无主武器';
     slot2Name.textContent = state.slots[2] ? CS_WEAPONS[state.slots[2]].name : '无副武器';
-    slot4El.style.display = state.slots[4] ? 'flex' : 'none';
+    const ownedNades = getOwnedGrenadeIds();
+    slot4El.style.display = ownedNades.length > 0 ? 'flex' : 'none';
+    slot4Name.textContent = state.slots[4] ? CS_WEAPONS[state.slots[4]].name : '战术道具';
+    slot5El.style.display = state.slots[5] ? 'flex' : 'none';
+
+    // 右下角渲染已购道具小图标（烟/闪/雷/火），当前切出的道具高亮
+    hudNadeBar.innerHTML = ownedNades.map((nid) => {
+      const nw = CS_WEAPONS[nid];
+      const cnt = state.grenades[nw.nadeType];
+      const act = state.activeSlot === 4 && state.slots[4] === nid ? ' active' : '';
+      return `<span class="nade-pill${act}">${nw.short}${cnt > 1 ? '×' + cnt : ''}</span>`;
+    }).join('');
+
     weaponSlotsEl.querySelectorAll('.cs2-slot').forEach((el) => {
       el.classList.toggle('active', Number(el.dataset.slot) === state.activeSlot);
     });
@@ -2077,7 +2318,6 @@
       hudReloadWarn.classList.toggle('show', curMag === 0 || (isLow && curRes > 0));
       hudReloadWarn.textContent = curMag === 0 ? '弹匣已空 · 按 R 换弹' : '弹药偏低 · 按 R 换弹';
 
-      // 渲染可视化弹匣子弹条（超过 30 发按比例缩放，最多渲染 30 格保持清晰）
       const pipCount = Math.min(maxMag, 30);
       const filledPips = Math.ceil((curMag / maxMag) * pipCount);
       let html = '';
@@ -2087,6 +2327,13 @@
         html += `<span class="${cls}"></span>`;
       }
       hudAmmoPips.innerHTML = html;
+    } else if (w.isGrenade) {
+      const cnt = state.grenades[w.nadeType] || 0;
+      hudMag.textContent = cnt;
+      hudMag.classList.remove('low');
+      hudRes.textContent = '左键远投 / 右键近抛';
+      hudAmmoPips.innerHTML = Array.from({ length: Math.max(1, cnt) }, () => '<span class="ammo-pip"></span>').join('');
+      hudReloadWarn.classList.remove('show');
     } else {
       hudMag.textContent = w.isC4 ? 'C4' : '∞';
       hudMag.classList.remove('low');
@@ -2149,9 +2396,9 @@
     return { dmg: Math.round(dmg), newArmor };
   }
 
-  function damagePlayer(rawDmg, isHead, bot) {
+  function damagePlayer(rawDmg, isHead, bot, customWepName = null) {
     if (!state.alive || state.phase !== 'live') return;
-    const wep = CS_WEAPONS[bot.weaponId] || CS_WEAPONS.ak47;
+    const wep = bot ? (CS_WEAPONS[bot.weaponId] || CS_WEAPONS.ak47) : { name: customWepName || '战术道具', armorPen: 0.65, killReward: 0 };
     const res = computeDamage(rawDmg, isHead, state.armor, state.helmet, wep.armorPen);
     state.hp -= res.dmg;
     state.armor = res.newArmor;
@@ -2163,12 +2410,17 @@
       state.hp = 0; state.alive = false;
       state.planting = false; state.defusing = false;
       state.playerDeaths++;
-      bot.profile.kills++;
-      if (isHead) bot.profile.hs++;
-      bot.profile.money = Math.min(CONFIG.maxMoney, bot.profile.money + (wep.killReward || 300));
+      const enemySide = state.playerSide === 'T' ? 'CT' : 'T';
+      if (bot) {
+        bot.profile.kills++;
+        if (isHead) bot.profile.hs++;
+        bot.profile.money = Math.min(CONFIG.maxMoney, bot.profile.money + (wep.killReward || 300));
+        addKillFeed(bot.name, bot.side, '你 (1v5)', state.playerSide, wep.name, isHead);
+      } else {
+        addKillFeed('你 (1v5)', state.playerSide, '你 (1v5)', state.playerSide, wep.name, false);
+      }
       setScopeLevel(0);
       updateAllHud();
-      addKillFeed(bot.name, bot.side, '你 (1v5)', state.playerSide, wep.name, isHead);
 
       // 严格还原 CS2 规则：如果 T 已经下包后阵亡，CT 不能直接赢，必须去拆包！
       if (state.playerSide === 'T' && state.bombPlanted) {
@@ -2178,7 +2430,7 @@
         elCrosshair.style.opacity = '0';
         showToast('你已阵亡 · 观战中！CT 必须拆除 C4 才能获胜！');
       } else {
-        endRound(bot.side, '你被击杀', state.bombPlanted);
+        endRound(bot ? bot.side : enemySide, bot ? '你被击杀' : `你倒在 ${wep.name} 下`, state.bombPlanted);
       }
     }
   }
@@ -2223,7 +2475,7 @@
 
   function getCurrentSpreadRad() {
     const w = getActiveWeapon();
-    if (w.isMelee || w.isC4) return 0;
+    if (w.isMelee || w.isC4 || w.isGrenade) return 0;
     const speed = Math.hypot(state.velocity.x, state.velocity.z);
     let moveErr = 0;
     if (speed > CONFIG.deadzoneSpeed) {
@@ -2241,7 +2493,7 @@
   function firePlayerWeapon(heavyKnife = false) {
     if (!state.alive || state.phase === 'freeze' || state.equipTimer > 0 || state.reloading) return;
     const w = getActiveWeapon();
-    if (w.isC4) return;
+    if (w.isC4 || w.isGrenade) return;
 
     const now = performance.now();
     const cd = (w.isMelee && heavyKnife) ? w.heavyFireMs : w.fireMs;
@@ -2391,7 +2643,422 @@
     }
   }
 
-  // ==================== AI 视线与决策（3D AABB 精确撞箱检测 + 双向网格射线 + 真实枪口防穿箱！） ====================
+  // ==================== 4 大战术道具 3D 抛物线物理、烟/闪/雷/火特效与交互 ====================
+  const activeNades = [];
+  const smokeClouds = [];
+  const fireZones = [];
+  const blastEffects = [];
+
+  function clearWorldUtility() {
+    while (activeNades.length > 0) scene.remove(activeNades.pop().mesh);
+    while (smokeClouds.length > 0) scene.remove(smokeClouds.pop().group);
+    while (fireZones.length > 0) scene.remove(fireZones.pop().group);
+    while (blastEffects.length > 0) {
+      const b = blastEffects.pop();
+      scene.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh.material.dispose();
+    }
+    state.playerBlindTimer = 0;
+    flashOverlay.style.opacity = '0';
+    smokeOverlay.style.opacity = '0';
+  }
+
+  // 检测两点连线是否穿过活跃烟雾弹（烟雾未散且未被手雷炸穿时彻底隔断 AI 视线！）
+  function rayHitsSmoke(fromPos, toPos) {
+    if (smokeClouds.length === 0) return false;
+    const dx = toPos.x - fromPos.x, dy = toPos.y - fromPos.y, dz = toPos.z - fromPos.z;
+    const lenSq = dx * dx + dy * dy + dz * dz;
+    if (lenSq < 1e-6) return false;
+    for (const s of smokeClouds) {
+      if (s.dispersedTimer > 0 || s.life < 1.0) continue;
+      const cx = s.pos.x, cy = s.pos.y + 1.5, cz = s.pos.z;
+      const t = Math.max(0, Math.min(1, ((cx - fromPos.x) * dx + (cy - fromPos.y) * dy + (cz - fromPos.z) * dz) / lenSq));
+      const px = fromPos.x + dx * t - cx;
+      const py = fromPos.y + dy * t - cy;
+      const pz = fromPos.z + dz * t - cz;
+      const r = s.radius * 0.92;
+      if (px * px + py * py + pz * pz <= r * r) return true;
+    }
+    return false;
+  }
+
+  function spawnSmokeCloud(pos) {
+    const fy = getFloorY(pos.x, pos.z, pos.y);
+    const center = new THREE.Vector3(pos.x, fy, pos.z);
+    const group = new THREE.Group();
+    group.position.copy(center);
+    const mats = [];
+    const puffGeo = new THREE.SphereGeometry(1.55, 12, 10);
+    // 14 个分层体积烟团构成厚实 CS2 烟雾墙
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
+      const ring = i < 4 ? 0.55 : (i < 10 ? 1.65 : 2.35);
+      const py = i < 4 ? 2.25 : (i < 10 ? 1.35 + (i % 2) * 0.55 : 0.95);
+      const shade = 0xbec6cf + ((i % 3) * 0x0a0a0a);
+      const mat = new THREE.MeshStandardMaterial({ color: shade, roughness: 0.98, transparent: true, opacity: 0.92, depthWrite: false });
+      mats.push(mat);
+      const m = new THREE.Mesh(puffGeo, mat);
+      m.position.set(Math.cos(ang) * ring, py, Math.sin(ang) * ring);
+      m.scale.setScalar(0.85 + Math.random() * 0.45);
+      group.add(m);
+    }
+    group.scale.setScalar(0.15);
+    scene.add(group);
+    smokeClouds.push({ group, mats, pos: center, radius: 3.85, life: 18.0, maxLife: 18.0, bloom: 0, dispersedTimer: 0 });
+    playSmokeBloomSound(center.distanceTo(camera.position));
+
+    // CS2 经典烟灭火机制：烟雾弹在燃烧区 5.6m 内立刻熄灭烈火！
+    let extinguished = false;
+    for (let i = fireZones.length - 1; i >= 0; i--) {
+      const f = fireZones[i];
+      if (Math.hypot(f.pos.x - center.x, f.pos.z - center.z) <= 5.6 && Math.abs(f.pos.y - center.y) < 2.2) {
+        scene.remove(f.group);
+        fireZones.splice(i, 1);
+        extinguished = true;
+      }
+    }
+    if (extinguished) {
+      playSteamHissSound(center.distanceTo(camera.position));
+      showToast('💨 烟雾弹熄灭了火焰！');
+    }
+  }
+
+  function spawnFireZone(pos, wepId) {
+    const fy = getFloorY(pos.x, pos.z, pos.y);
+    const center = new THREE.Vector3(pos.x, fy, pos.z);
+    // 若落在已有烟雾内，立刻被烟熄灭！
+    for (const s of smokeClouds) {
+      if (s.dispersedTimer <= 0 && Math.hypot(s.pos.x - center.x, s.pos.z - center.z) <= 4.8 && Math.abs(s.pos.y - center.y) < 2.2) {
+        playSteamHissSound(center.distanceTo(camera.position));
+        showToast('💨 火焰被烟雾直接熄灭！');
+        return;
+      }
+    }
+    const group = new THREE.Group();
+    group.position.copy(center);
+    const baseDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(3.25, 22),
+      new THREE.MeshBasicMaterial({ color: 0xff5a14, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+    );
+    baseDisc.rotation.x = -Math.PI / 2;
+    baseDisc.position.y = 0.05;
+    group.add(baseDisc);
+
+    const flames = [];
+    const coneGeo = new THREE.ConeGeometry(0.46, 1.35, 7);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+      const r = i < 4 ? 0.5 : (1.1 + Math.random() * 1.9);
+      const fm = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xff7b1a : 0xffd028, transparent: true, opacity: 0.88 });
+      const cone = new THREE.Mesh(coneGeo, fm);
+      cone.position.set(Math.cos(a) * r, 0.65, Math.sin(a) * r);
+      group.add(cone);
+      flames.push({ mesh: cone, phase: Math.random() * Math.PI * 2, baseH: 0.75 + Math.random() * 0.6 });
+    }
+    const fireLight = new THREE.PointLight(0xff7a1a, 2.2, 9);
+    fireLight.position.set(0, 1.2, 0);
+    group.add(fireLight);
+    scene.add(group);
+    fireZones.push({ group, flames, light: fireLight, pos: center, radius: 3.3, life: 7.0, wep: CS_WEAPONS[wepId] || CS_WEAPONS.molotov });
+    playFireIgniteSound(center.distanceTo(camera.position));
+    alertBotsBySound(center, 18, false);
+  }
+
+  function detonateFlash(pos) {
+    const distP = pos.distanceTo(camera.position);
+    let selfBlind = 0;
+    if (state.alive && distP < 28 && hasLineOfSight(pos, camera.position, true)) {
+      const toFlash = new THREE.Vector3().subVectors(pos, camera.position).normalize();
+      const lookDir = new THREE.Vector3();
+      camera.getWorldDirection(lookDir);
+      const dot = lookDir.dot(toFlash);
+      const distFactor = Math.max(0.25, 1 - distP / 28);
+      if (dot > 0.25) {
+        selfBlind = Math.min(2.6, (0.8 + dot * 1.8) * distFactor);
+      } else if (distP < 12) {
+        selfBlind = 0.45 * distFactor; // 背身成功躲闪，仅轻微闪边！
+      }
+      if (selfBlind > 0.1) {
+        state.playerBlindTimer = Math.max(state.playerBlindTimer, selfBlind);
+        state.playerBlindMax = Math.max(state.playerBlindTimer, 0.8);
+      }
+    }
+    playFlashBangSound(distP, selfBlind);
+    spawnParticles(pos, 0xffffff, 18);
+
+    const flashSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(0.9, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 })
+    );
+    flashSphere.position.copy(pos);
+    scene.add(flashSphere);
+    blastEffects.push({ mesh: flashSphere, life: 0.16, maxLife: 0.16, maxScale: 3.2 });
+
+    // 致盲视野内所有敌方人机！
+    let blindedCount = 0;
+    for (const b of bots) {
+      if (!b.alive) continue;
+      const bEye = new THREE.Vector3(b.root.position.x, b.root.position.y + 1.55, b.root.position.z);
+      const db = pos.distanceTo(bEye);
+      if (db < 26 && hasLineOfSight(pos, bEye, true)) {
+        const dx = pos.x - b.root.position.x, dz = pos.z - b.root.position.z;
+        const dXZ = Math.hypot(dx, dz) || 1;
+        const bDot = (Math.sin(b.root.rotation.y) * dx + Math.cos(b.root.rotation.y) * dz) / dXZ;
+        const dur = bDot > 0.15 ? 3.2 : 1.15;
+        b.blindTimer = Math.max(b.blindTimer, dur);
+        b.seenPlayer = false;
+        b.spotTimer = 0;
+        blindedCount++;
+      }
+    }
+    if (blindedCount > 0) showToast(`⚡ 闪光弹致盲了 ${blindedCount} 名敌人！`);
+  }
+
+  function detonateHE(pos) {
+    const distP = pos.distanceTo(camera.position);
+    playHEExplosionSound(distP);
+    alertBotsBySound(pos, 32, true);
+    spawnParticles(pos, 0xff8a24, 28);
+    spawnParticles(pos, 0x333333, 14);
+
+    const blast = new THREE.Mesh(
+      new THREE.SphereGeometry(1.0, 14, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff7b1a, transparent: true, opacity: 0.85 })
+    );
+    blast.position.copy(pos);
+    scene.add(blast);
+    blastEffects.push({ mesh: blast, life: 0.28, maxLife: 0.28, maxScale: 5.5 });
+
+    if (distP < 14) state.camRoll = (Math.random() < 0.5 ? -1 : 1) * Math.min(0.06, (1 - distP / 14) * 0.065);
+
+    // CS2 手雷炸散附近烟雾效果（1.3 秒短暂视野穿洞）
+    for (const s of smokeClouds) {
+      if (s.pos.distanceTo(pos) < 6.8) s.dispersedTimer = 1.3;
+    }
+
+    const blastR = 7.8;
+    const heWep = CS_WEAPONS.he;
+    const blastOrigin = pos.clone().add(new THREE.Vector3(0, 0.25, 0));
+
+    // 对爆炸范围内人机造成穿甲衰减伤害（墙体可格挡！）
+    for (const b of bots) {
+      if (!b.alive) continue;
+      const bCenter = new THREE.Vector3(b.root.position.x, b.root.position.y + 1.0, b.root.position.z);
+      const db = blastOrigin.distanceTo(bCenter);
+      if (db < blastR && hasLineOfSight(blastOrigin, bCenter, true)) {
+        const raw = Math.round(98 * Math.pow(1 - db / blastR, 1.15));
+        const calc = computeDamage(raw, false, b.armor, b.helmet, 0.58);
+        b.armor = calc.newArmor;
+        applyDamageToBot(b, calc.dmg, false, heWep, bCenter);
+      }
+    }
+
+    // 对自身爆炸伤害
+    if (state.alive && distP < blastR && hasLineOfSight(blastOrigin, camera.position, true)) {
+      const raw = Math.round(85 * Math.pow(1 - distP / blastR, 1.15));
+      if (raw >= 2) damagePlayer(raw, false, null, '高爆手雷 HE');
+    }
+  }
+
+  function throwGrenade(isShort = false) {
+    if (!state.alive || state.phase === 'freeze') return;
+    const w = getActiveWeapon();
+    if (!w.isGrenade) return;
+    if ((state.grenades[w.nadeType] || 0) <= 0) return;
+
+    state.grenades[w.nadeType]--;
+    state.nadeThrowAnim = 0.22;
+    playTone(isShort ? 520 : 680, 0.08, 0.16, 'sine', 240);
+
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    dir.y += isShort ? 0.20 : 0.16;
+    dir.normalize();
+
+    const speed = isShort ? 8.6 : 18.2;
+    const vel = dir.multiplyScalar(speed).addScaledVector(state.velocity, 0.38);
+    const startPos = camera.position.clone().addScaledVector(dir.normalize(), 0.45);
+    startPos.y -= 0.08;
+
+    const colorMap = { smoke: 0x94a3b8, flash: 0x38bdf8, he: 0x4d7c0f, molotov: 0xf97316, incgrenade: 0xef4444 };
+    const mesh = new THREE.Mesh(
+      w.id === 'he' ? new THREE.SphereGeometry(0.11, 10, 8) : new THREE.CylinderGeometry(0.07, 0.07, 0.22, 10),
+      new THREE.MeshStandardMaterial({ color: colorMap[w.id] || 0x94a3b8, roughness: 0.45, metalness: 0.35 })
+    );
+    mesh.position.copy(startPos);
+    mesh.castShadow = true;
+    scene.add(mesh);
+
+    activeNades.push({
+      id: w.id,
+      nadeType: w.nadeType,
+      mesh,
+      pos: startPos,
+      vel,
+      fuse: 0,
+      bounces: 0,
+    });
+
+    syncGrenadeSlot();
+    // 投掷后若仍有同槽道具可按 4 切，按 CS2 习惯自动切回主武器/手枪/刀方便立刻架枪！
+    const fallback = state.slots[1] ? 1 : (state.slots[2] ? 2 : 3);
+    switchSlot(fallback, true);
+    updateWeaponHud();
+  }
+
+  function updateUtility(dt) {
+    // 1. 飞行中的投掷物（重力 + 墙面/箱体反弹 + 地面弹跳 + 定时/落地触发）
+    for (let i = activeNades.length - 1; i >= 0; i--) {
+      const n = activeNades[i];
+      n.fuse += dt;
+      n.vel.y -= 15.2 * dt;
+      const prevX = n.pos.x, prevZ = n.pos.z;
+      n.pos.addScaledVector(n.vel, dt);
+      n.mesh.rotation.x += dt * 9;
+      n.mesh.rotation.z += dt * 7;
+
+      // 外边界与建筑/箱体水平反弹
+      let bounced = false;
+      if (n.pos.x < -32.7 || n.pos.x > 32.7) { n.pos.x = THREE.MathUtils.clamp(n.pos.x, -32.7, 32.7); n.vel.x *= -0.5; bounced = true; }
+      if (n.pos.z < -32.7 || n.pos.z > 32.7) { n.pos.z = THREE.MathUtils.clamp(n.pos.z, -32.7, 32.7); n.vel.z *= -0.5; bounced = true; }
+      for (const b of wallColliders) {
+        if (n.pos.y + 0.10 < b.minY || n.pos.y - 0.10 > b.maxY) continue;
+        if (n.pos.x + 0.12 > b.minX && n.pos.x - 0.12 < b.maxX && n.pos.z + 0.12 > b.minZ && n.pos.z - 0.12 < b.maxZ) {
+          if (prevX + 0.12 <= b.minX || prevX - 0.12 >= b.maxX) {
+            n.pos.x = prevX; n.vel.x *= -0.48; n.vel.z *= 0.82;
+          } else {
+            n.pos.z = prevZ; n.vel.z *= -0.48; n.vel.x *= 0.82;
+          }
+          bounced = true;
+          break;
+        }
+      }
+
+      // 地面与箱顶碰撞
+      const floorY = getFloorY(n.pos.x, n.pos.z, n.pos.y, true);
+      let hitFloor = false;
+      if (n.pos.y <= floorY + 0.11) {
+        n.pos.y = floorY + 0.11;
+        if (n.vel.y < -0.9) {
+          n.vel.y *= -0.40;
+          n.vel.x *= 0.68;
+          n.vel.z *= 0.68;
+          bounced = true;
+        } else {
+          n.vel.y = 0;
+          n.vel.x *= Math.max(0, 1 - 5.5 * dt);
+          n.vel.z *= Math.max(0, 1 - 5.5 * dt);
+        }
+        hitFloor = true;
+      }
+
+      if (bounced) {
+        n.bounces++;
+        playNadeBounceSound(n.pos);
+      }
+      n.mesh.position.copy(n.pos);
+
+      let trigger = false;
+      if (n.nadeType === 'fire') {
+        if (hitFloor) { spawnFireZone(n.pos, n.id); trigger = true; }
+        else if (n.fuse >= 2.0) { playFireIgniteSound(n.pos.distanceTo(camera.position)); trigger = true; } // 空中自爆不铺火
+      } else if (n.nadeType === 'flash' && n.fuse >= 1.45) {
+        detonateFlash(n.pos); trigger = true;
+      } else if (n.nadeType === 'he' && n.fuse >= 1.55) {
+        detonateHE(n.pos); trigger = true;
+      } else if (n.nadeType === 'smoke') {
+        const spd = n.vel.length();
+        if ((hitFloor && spd < 1.25 && n.fuse >= 0.45) || n.fuse >= 2.6) {
+          spawnSmokeCloud(n.pos); trigger = true;
+        }
+      }
+
+      if (trigger) {
+        scene.remove(n.mesh);
+        n.mesh.geometry.dispose();
+        n.mesh.material.dispose();
+        activeNades.splice(i, 1);
+      }
+    }
+
+    // 2. 烟雾弹体积展开、消散与手雷炸散恢复 + 玩家进烟屏幕遮蔽
+    let inSmoke = false;
+    for (let i = smokeClouds.length - 1; i >= 0; i--) {
+      const s = smokeClouds[i];
+      s.life -= dt;
+      s.bloom = Math.min(1, s.bloom + dt * 2.4);
+      if (s.dispersedTimer > 0) s.dispersedTimer = Math.max(0, s.dispersedTimer - dt);
+      s.group.scale.setScalar(0.15 + 0.85 * s.bloom);
+      s.group.rotation.y += dt * 0.08;
+      const fade = s.life < 2.0 ? Math.max(0, s.life / 2.0) : 1;
+      const op = (s.dispersedTimer > 0 ? 0.22 : 0.90) * fade;
+      s.mats.forEach((m) => { m.opacity = op; });
+      if (s.dispersedTimer <= 0 && fade > 0.35) {
+        const dP = Math.hypot(camera.position.x - s.pos.x, camera.position.z - s.pos.z);
+        if (dP < s.radius * 0.86 && camera.position.y >= s.pos.y - 0.3 && camera.position.y <= s.pos.y + 3.6) inSmoke = true;
+      }
+      if (s.life <= 0) {
+        scene.remove(s.group);
+        smokeClouds.splice(i, 1);
+      }
+    }
+    smokeOverlay.style.opacity = inSmoke ? '0.92' : '0';
+
+    // 3. 燃烧火海动画与 40 DPS 灼烧伤害
+    state.fireTickTimer -= dt;
+    const doFireTick = state.fireTickTimer <= 0;
+    if (doFireTick) state.fireTickTimer = 0.15;
+    const tNow = performance.now() * 0.012;
+    for (let i = fireZones.length - 1; i >= 0; i--) {
+      const f = fireZones[i];
+      f.life -= dt;
+      f.light.intensity = 1.8 + Math.sin(tNow + i) * 0.5;
+      for (const fl of f.flames) {
+        fl.mesh.scale.y = fl.baseH * (0.78 + 0.35 * Math.sin(tNow + fl.phase));
+      }
+      if (doFireTick && state.phase === 'live') {
+        for (const b of bots) {
+          if (!b.alive) continue;
+          const db = Math.hypot(b.root.position.x - f.pos.x, b.root.position.z - f.pos.z);
+          if (db <= f.radius && Math.abs(b.root.position.y - f.pos.y) < 1.6) {
+            applyDamageToBot(b, 6, false, f.wep, b.root.position.clone().add(new THREE.Vector3(0, 0.8, 0)));
+          }
+        }
+        if (state.alive) {
+          const dp = Math.hypot(camera.position.x - f.pos.x, camera.position.z - f.pos.z);
+          if (dp <= f.radius && Math.abs(state.playerFeetY - f.pos.y) < 1.6) {
+            damagePlayer(6, false, null, f.wep.name);
+          }
+        }
+      }
+      if (f.life <= 0) {
+        scene.remove(f.group);
+        fireZones.splice(i, 1);
+      }
+    }
+
+    // 4. 爆炸光球衰减 & 闪光弹白屏恢复
+    for (let i = blastEffects.length - 1; i >= 0; i--) {
+      const b = blastEffects[i];
+      b.life -= dt;
+      if (b.life <= 0) {
+        scene.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh.material.dispose(); blastEffects.splice(i, 1);
+      } else {
+        const p = 1 - b.life / b.maxLife;
+        b.mesh.scale.setScalar(1 + p * b.maxScale);
+        b.mesh.material.opacity = (1 - p) * 0.9;
+      }
+    }
+
+    if (state.playerBlindTimer > 0) {
+      state.playerBlindTimer = Math.max(0, state.playerBlindTimer - dt);
+      const op = Math.min(1, state.playerBlindTimer > 0.7 ? 1 : state.playerBlindTimer / 0.7);
+      flashOverlay.style.opacity = String(op);
+    } else {
+      flashOverlay.style.opacity = '0';
+    }
+  }
+
+  // ==================== AI 视线与决策（3D AABB 精确撞箱检测 + 烟雾阻断 + 双向网格射线 + 真实枪口防穿箱！） ====================
   const aiRay = new THREE.Raycaster();
   const aiVec = new THREE.Vector3();
   const aiVecRev = new THREE.Vector3();
@@ -2451,11 +3118,13 @@
     return bestT;
   }
 
-  function hasLineOfSight(fromPos, toPos) {
+  function hasLineOfSight(fromPos, toPos, ignoreSmoke = false) {
     aiVec.subVectors(toPos, fromPos);
     const dist = aiVec.length();
     if (dist > 74) return false;
     if (dist < 0.08) return true;
+    // 0. 烟雾弹视线阻断（闪光/手雷物理爆炸判定传入 ignoreSmoke=true，普通视觉默认被烟雾挡住！）
+    if (!ignoreSmoke && rayHitsSmoke(fromPos, toPos)) return false;
     aiVec.divideScalar(dist);
     // 1. 解析 3D AABB 检测：任何墙体/箱子/车辆在路径上直接拦截（100% 不穿箱！）
     if (rayWallColliderDist(fromPos, aiVec, dist - 0.02) < dist - 0.02) return false;
@@ -2512,6 +3181,33 @@
       if (bot.soundCooldown > 0) bot.soundCooldown -= dt;
       if (bot.hurtAlertTimer > 0) bot.hurtAlertTimer -= dt;
       if (bot.lookTimer > 0) bot.lookTimer -= dt;
+
+      // 被闪光弹致盲期间无法索敌开枪，左右摇晃躲闪！
+      if (bot.blindTimer > 0) {
+        bot.blindTimer = Math.max(0, bot.blindTimer - dt);
+        bot.seenPlayer = false;
+        bot.spotTimer = 0;
+        bot.root.rotation.y += Math.sin(performance.now() * 0.015 + bot.id) * 2.8 * dt;
+        continue;
+      }
+
+      // 站在燃烧火海里时主动向火区外侧躲避！
+      let escapedFire = false;
+      for (const f of fireZones) {
+        const fdx = bot.root.position.x - f.pos.x, fdz = bot.root.position.z - f.pos.z;
+        const fd = Math.hypot(fdx, fdz);
+        if (fd < f.radius + 0.6 && Math.abs(bot.root.position.y - f.pos.y) < 1.6) {
+          const ex = fd > 0.1 ? fdx / fd : 1, ez = fd > 0.1 ? fdz / fd : 0;
+          const fPrevX = bot.root.position.x, fPrevZ = bot.root.position.z;
+          bot.root.position.x += ex * diff.moveSpeed * dt;
+          bot.root.position.z += ez * diff.moveSpeed * dt;
+          resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius, bot.root.position.y);
+          tickBotFootstep(bot, fPrevX, fPrevZ, dt, diff.moveSpeed);
+          escapedFire = true;
+          break;
+        }
+      }
+      if (escapedFire) continue;
 
       const botEye = new THREE.Vector3(bot.root.position.x, bot.root.position.y + 1.55, bot.root.position.z);
       const botMuzzle = new THREE.Vector3(bot.root.position.x, bot.root.position.y + 1.32, bot.root.position.z);
@@ -2705,6 +3401,21 @@
       radarCtx.fillText(k, toX((s.minX + s.maxX) / 2), toY((s.minZ + s.maxZ) / 2) + 4);
     });
 
+    // 雷达显示活跃烟雾弹与燃烧区
+    for (const s of smokeClouds) {
+      if (s.dispersedTimer > 0) continue;
+      radarCtx.fillStyle = 'rgba(203, 213, 225, 0.58)';
+      radarCtx.beginPath();
+      radarCtx.arc(toX(s.pos.x), toY(s.pos.z), (s.radius / 68) * W, 0, Math.PI * 2);
+      radarCtx.fill();
+    }
+    for (const f of fireZones) {
+      radarCtx.fillStyle = 'rgba(249, 115, 22, 0.52)';
+      radarCtx.beginPath();
+      radarCtx.arc(toX(f.pos.x), toY(f.pos.z), (f.radius / 68) * W, 0, Math.PI * 2);
+      radarCtx.fill();
+    }
+
     if ((state.bombPlanted || state.bombDropped) && Math.floor(performance.now() / 260) % 2 === 0) {
       radarCtx.fillStyle = state.bombPlanted ? '#ff2222' : '#f59e0b';
       radarCtx.beginPath();
@@ -2790,13 +3501,15 @@
 
   window.addEventListener('mousedown', (e) => {
     if (!state.locked) return;
+    const w = getActiveWeapon();
     if (e.button === 0) {
+      if (w.isGrenade) { throwGrenade(false); return; }
       state.mouseDown = true;
       firePlayerWeapon(false);
     } else if (e.button === 2) {
       e.preventDefault(); e.stopPropagation();
-      const w = getActiveWeapon();
-      if (w.isSniper && state.equipTimer <= 0 && state.boltAnimTimer <= 0) setScopeLevel((state.scopeLevel + 1) % 3);
+      if (w.isGrenade) throwGrenade(true);
+      else if (w.isSniper && state.equipTimer <= 0 && state.boltAnimTimer <= 0) setScopeLevel((state.scopeLevel + 1) % 3);
       else if (w.isMelee) firePlayerWeapon(true);
     }
   }, true);
@@ -2808,7 +3521,8 @@
 
   window.addEventListener('wheel', (e) => {
     if (!state.locked) return;
-    const avail = [1, 2, 3, 4].filter((s) => Boolean(state.slots[s]));
+    syncGrenadeSlot();
+    const avail = [1, 2, 3, 4, 5].filter((s) => Boolean(state.slots[s]));
     const idx = avail.indexOf(state.activeSlot);
     const next = avail[(idx + (e.deltaY > 0 ? 1 : -1) + avail.length) % avail.length];
     if (next) switchSlot(next);
@@ -2859,7 +3573,12 @@
     if (code === 'Digit1') switchSlot(1);
     if (code === 'Digit2') switchSlot(2);
     if (code === 'Digit3') switchSlot(3);
-    if (code === 'Digit4') switchSlot(4);
+    if (code === 'Digit4') cycleGrenade();
+    if (code === 'Digit5') switchSlot(5);
+    if (code === 'Digit6') equipGrenadeById('smoke');
+    if (code === 'Digit7') equipGrenadeById('flash');
+    if (code === 'Digit8') equipGrenadeById('he');
+    if (code === 'Digit9') equipGrenadeById(getFireNadeId());
     if (code === 'KeyQ') switchSlot(state.prevSlot);
     if (code === 'KeyR' && !e.ctrlKey) startReload();
     if ((code === 'KeyF' || code === 'KeyY') && getActiveWeapon().isMelee) {
@@ -2898,6 +3617,44 @@
   optSens.addEventListener('input', () => applySensitivity(parseFloat(optSens.value), false));
   optSensNum.addEventListener('change', () => { const v = parseFloat(optSensNum.value); if (!Number.isNaN(v)) applySensitivity(v, false); });
   optSound.addEventListener('change', () => { state.soundEnabled = optSound.checked; });
+
+  // ==================== 准星样式与颜色自定义（支持纯点准星 + 6色切换 + 本地持久化） ====================
+  function applyCrosshair(style, color) {
+    if (style) state.crosshairStyle = style;
+    if (color) state.crosshairColor = color;
+    document.documentElement.style.setProperty('--crosshair-color', state.crosshairColor);
+    const cls = `ch-style-${state.crosshairStyle}`;
+    elCrosshair.className = cls;
+    if (chPreview) chPreview.className = cls;
+    if (optChStyle) {
+      optChStyle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.style === state.crosshairStyle));
+    }
+    if (optChColor) {
+      optChColor.querySelectorAll('.ch-swatch').forEach((b) => b.classList.toggle('active', b.dataset.color === state.crosshairColor));
+    }
+    try {
+      localStorage.setItem('dust2_ch_style', state.crosshairStyle);
+      localStorage.setItem('dust2_ch_color', state.crosshairColor);
+    } catch (_) {}
+  }
+
+  if (optChStyle) {
+    optChStyle.addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn');
+      if (b && b.dataset.style) applyCrosshair(b.dataset.style, null);
+    });
+  }
+  if (optChColor) {
+    optChColor.addEventListener('click', (e) => {
+      const b = e.target.closest('.ch-swatch');
+      if (b && b.dataset.color) applyCrosshair(null, b.dataset.color);
+    });
+  }
+  try {
+    applyCrosshair(localStorage.getItem('dust2_ch_style') || 'crossdot', localStorage.getItem('dust2_ch_color') || '#22ff7a');
+  } catch (_) {
+    applyCrosshair('crossdot', '#22ff7a');
+  }
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -3182,12 +3939,20 @@
       dmgVignette.style.opacity = String(Math.min(1, state.dmgFlash * 3.2));
     } else dmgVignette.style.opacity = '0';
 
-    // 5. 动态准星 & 武器动画
+    // 5. 动态准星 & 武器/道具动画
     const spreadRad = getCurrentSpreadRad();
-    elCrosshair.style.setProperty('--gap', `${Math.min(34, (state.crouching ? 3.5 : 4.5) + spreadRad * 230).toFixed(1)}px`);
+    if (state.crosshairStyle === 'static') {
+      elCrosshair.style.setProperty('--gap', '3px');
+    } else {
+      elCrosshair.style.setProperty('--gap', `${Math.min(34, (state.crouching ? 3.5 : 4.5) + spreadRad * 230).toFixed(1)}px`);
+    }
     scopeDot.classList.toggle('inaccurate', spd > CONFIG.deadzoneSpeed || !state.grounded);
 
     if (state.equipTimer > 0) state.equipTimer = Math.max(0, state.equipTimer - dt);
+    if (state.nadeThrowAnim > 0) state.nadeThrowAnim = Math.max(0, state.nadeThrowAnim - dt);
+    if (nadeFlameMesh.visible) {
+      nadeFlameMesh.scale.y = 0.8 + Math.sin(performance.now() * 0.025) * 0.35;
+    }
     if (spd > 0.25 && state.locked && state.grounded) state.walkBobTime += dt * 10;
     const bobS = Math.min(1, spd / 5) * (state.crouching ? 0.45 : 1);
     state.gunKickZ = THREE.MathUtils.lerp(state.gunKickZ, 0, Math.min(1, 15 * dt));
@@ -3256,8 +4021,11 @@
 
     for (const d of droppedWeapons) d.mesh.rotation.y += dt * 1.6;
 
-    // 6. AI 人机、示踪线、粒子、雷达
-    if (state.locked || state.spectatingBomb) updateBots(dt);
+    // 6. 战术道具、AI 人机、示踪线、粒子、雷达
+    if (state.locked || state.spectatingBomb) {
+      updateUtility(dt);
+      updateBots(dt);
+    }
     if (state.scoreboardOpen) renderScoreboard();
 
     for (let i = tracers.length - 1; i >= 0; i--) {

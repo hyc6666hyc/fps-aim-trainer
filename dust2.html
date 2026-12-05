@@ -9,6 +9,8 @@
 <body>
   <div id="game-container"></div>
   <div id="damage-vignette"></div>
+  <div id="smoke-overlay"></div>
+  <div id="flash-overlay"></div>
 
   <!-- CS2 顶部中央：双方存活头像格 + 比分 + 回合计时 -->
   <header id="cs2-topbar">
@@ -122,12 +124,14 @@
     </div>
   </div>
 
-  <!-- CS2 右下角：极简武器槽位 -->
+  <!-- CS2 右下角：极简武器与 4 大战术道具槽位 -->
   <div id="cs2-inventory">
     <div class="cs2-slot" data-slot="1"><span class="slot-name" id="slot-1-name">无主武器</span><span class="slot-key">1</span></div>
     <div class="cs2-slot active" data-slot="2"><span class="slot-name" id="slot-2-name">Glock-18</span><span class="slot-key">2</span></div>
     <div class="cs2-slot" data-slot="3"><span class="slot-name">蝴蝶刀</span><span class="slot-key">3</span></div>
-    <div class="cs2-slot" data-slot="4" id="slot-4-el"><span class="slot-name">C4 炸弹</span><span class="slot-key">4</span></div>
+    <div class="cs2-slot" data-slot="4" id="slot-4-el"><span class="slot-name" id="slot-4-name">战术道具</span><span class="slot-key">4</span></div>
+    <div class="cs2-nade-bar" id="hud-nade-bar"></div>
+    <div class="cs2-slot" data-slot="5" id="slot-5-el"><span class="slot-name">C4 炸弹</span><span class="slot-key">5</span></div>
   </div>
 
   <!-- 极简底部按键条 -->
@@ -137,10 +141,10 @@
     <span><kbd>Shift</kbd> 静步</span>
     <span><kbd>C</kbd>/<kbd>Ctrl</kbd> 蹲</span>
     <span><kbd>B</kbd> 商店</span>
-    <span><kbd>R</kbd> 换弹</span>
+    <span><kbd>4</kbd> 切道具(左远/右近)</span>
+    <span><kbd>5</kbd> C4</span>
     <span><kbd>E</kbd> 下包/拆包/捡枪</span>
     <span><kbd>Tab</kbd> 战绩</span>
-    <span><kbd>ESC</kbd> 菜单</span>
   </div>
 
   <!-- Tab 实时战绩板 -->
@@ -168,13 +172,13 @@
     </div>
   </div>
 
-  <!-- CS2 风格四栏军火购买菜单（B 键） -->
+  <!-- CS2 风格五栏军火购买菜单（B 键） -->
   <div id="buy-menu" class="hidden">
-    <div class="buy-panel">
+    <div class="buy-panel buy-panel-wide">
       <div class="buy-header">
         <div>
           <h2>CS2 军火装备栏 <span class="buy-side-tag" id="buy-side-tag">T 阵营</span></h2>
-          <p class="buy-sub">完整 CS2 经济系统 · 无道具纯枪法 · 买完按 <kbd>B</kbd> 关闭 / 按 <kbd>N</kbd> 跳过冻结</p>
+          <p class="buy-sub">完整 CS2 经济与 4 大战术道具（烟/闪/雷/火，最多携带 4 颗）· 按 <kbd>B</kbd> 关闭 / <kbd>N</kbd> 跳过冻结</p>
         </div>
         <div class="buy-money-box">
           <div class="buy-money" id="buy-money">$800</div>
@@ -182,7 +186,7 @@
         </div>
       </div>
 
-      <div class="buy-columns buy-cols-4">
+      <div class="buy-columns buy-cols-5">
         <div class="buy-col">
           <h3>01 · 手枪 PISTOLS</h3>
           <div id="buy-pistols" class="buy-list"></div>
@@ -198,6 +202,10 @@
         <div class="buy-col">
           <h3>04 · 防具装备 GEAR</h3>
           <div id="buy-gear" class="buy-list"></div>
+        </div>
+        <div class="buy-col">
+          <h3>05 · 战术道具 GRENADES <span id="buy-nade-cap" class="nade-cap-tag">0/4</span></h3>
+          <div id="buy-grenades" class="buy-list"></div>
         </div>
       </div>
     </div>
@@ -239,6 +247,35 @@
           <input type="range" id="opt-sens" min="0.05" max="5.0" step="0.05" value="1.0" />
         </label>
 
+        <div class="setting-row">
+          <div class="setting-head">
+            <span>准星样式与颜色</span>
+            <div class="ch-preview-box" id="ch-preview-box">
+              <div id="ch-preview" class="ch-style-crossdot">
+                <span class="ch-line ch-top"></span>
+                <span class="ch-line ch-bottom"></span>
+                <span class="ch-line ch-left"></span>
+                <span class="ch-line ch-right"></span>
+                <span class="ch-dot"></span>
+              </div>
+            </div>
+          </div>
+          <div class="seg-group seg-4" id="opt-ch-style">
+            <button type="button" class="seg-btn active" data-style="crossdot">十字+点</button>
+            <button type="button" class="seg-btn" data-style="cross">经典十字</button>
+            <button type="button" class="seg-btn" data-style="dot">纯点准星</button>
+            <button type="button" class="seg-btn" data-style="static">静态小十字</button>
+          </div>
+          <div class="ch-color-row" id="opt-ch-color">
+            <button type="button" class="ch-swatch active" data-color="#22ff7a" style="background:#22ff7a" title="经典绿"></button>
+            <button type="button" class="ch-swatch" data-color="#00e5ff" style="background:#00e5ff" title="亮青"></button>
+            <button type="button" class="ch-swatch" data-color="#ffe600" style="background:#ffe600" title="荧光黄"></button>
+            <button type="button" class="ch-swatch" data-color="#ffffff" style="background:#ffffff" title="纯白"></button>
+            <button type="button" class="ch-swatch" data-color="#ff3b5c" style="background:#ff3b5c" title="烈红"></button>
+            <button type="button" class="ch-swatch" data-color="#ff55e0" style="background:#ff55e0" title="猛男粉"></button>
+          </div>
+        </div>
+
         <label class="setting-row toggle-row">
           <span>开启枪声、脚步与 C4 音效</span>
           <input type="checkbox" id="opt-sound" checked />
@@ -249,7 +286,7 @@
         <button id="btn-play" class="btn-primary">进入炙热沙城 II</button>
         <button id="btn-restart-match" class="btn-secondary">重开整场 (MR12)</button>
       </div>
-      <div class="panel-tip">开局按 <kbd>B</kbd> 打开 CS2 商店买枪买甲，进 A/B 包点长按 <kbd>E</kbd> 下包/拆包</div>
+      <div class="panel-tip">开局按 <kbd>B</kbd> 买枪/买甲/买道具（烟闪雷火），<kbd>4</kbd> 切道具（左键远投/右键近抛），<kbd>E</kbd> 下包/拆包</div>
     </div>
   </div>
 
