@@ -1059,15 +1059,15 @@
   bulletEnvMeshes.push(shortCurb);
   addBlock(4, -13.2, 4.45, 3, 0.92, darkWallMat, true, 2.0);      // A 小道俯瞰中路护栏矮墙（无缝衔接中门东墙）
 
-  // ==================== 3. 紧凑 Dust2 经典掩体（均可真实跳上站立！含暗道左箱 / Xbox / A 箱 / 电梯位箱） ====================
-  addBlock(-4.45, 16.5, -2.25, 18.9, 1.30, crateMat, true, 1.0);  // 中路暗道(Suicide)左半边经典木箱（可跳上！）
-  addBlock(0.6, -4.5, 3.2, -1.8, 1.65, crateMat, true, 0.6);      // 中路 Xbox（可从斜坡跳上并直接跳上 A 小道！）
-  // 严格按实景图还原 A 包点中心双箱、右侧单箱、后排忍者箱与台下电梯位箱！
-  addBlock(22.2, -27.2, 24.4, -25.0, 1.48, crateMat, true, 2.7);  // A 点前排主双箱（蹲跳/跳上可架枪）
-  addBlock(24.4, -26.8, 25.8, -25.2, 1.15, greenBoxMat, true, 2.7);// A 点前排矮箱（轻松跳上）
-  addBlock(26.4, -26.8, 28.0, -25.2, 1.38, crateMat, true, 2.7);  // A 点右侧斜坡箱（轻松跳上）
-  addBlock(18.5, -31.8, 20.8, -29.8, 1.55, crateMat, true, 2.7);  // A 点后排默认/忍者箱
-  addBlock(21.7, -23.7, 23.0, -22.3, 1.30, crateMat, true, 0);    // A 点台下电梯位箱 (Elevator! 可跳上并再跳上 A 包点!)
+  // ==================== 3. 紧凑 Dust2 经典掩体（主掩体真全身高防穿箱 + 旁配垫脚箱可二段跳上！） ====================
+  addBlock(-4.45, 16.5, -2.25, 18.9, 1.42, crateMat, true, 1.0);  // 中路暗道(Suicide)左半边经典木箱（蹲下全掩体，可直接跳上！）
+  addBlock(0.6, -4.5, 3.2, -1.8, 1.68, crateMat, true, 0.6);      // 中路 Xbox（可从斜坡跳上并直接跳上 A 小道！）
+  // 严格按实景图还原 A 包点主双箱(1.85m 站立全掩体!) + 旁配矮绿箱(1.18m 踩箱可二段跳上主箱!) + 右侧单箱 + 后排忍者箱 + 电梯位箱
+  addBlock(22.2, -27.2, 24.4, -25.0, 1.85, crateMat, true, 2.7);  // A 点前排主双箱（1.85m 全身掩体，绝不露头！）
+  addBlock(24.4, -26.8, 25.8, -25.2, 1.18, greenBoxMat, true, 2.7);// A 点前排垫脚矮箱（轻松跳上，并可二段跳上主双箱！）
+  addBlock(26.4, -26.8, 28.0, -25.2, 1.40, crateMat, true, 2.7);  // A 点右侧斜坡箱（可一步跳上）
+  addBlock(18.5, -31.8, 20.8, -29.8, 1.82, crateMat, true, 2.7);  // A 点后排默认/忍者箱（1.82m 全身掩体！）
+  addBlock(21.7, -23.7, 23.0, -22.3, 1.28, crateMat, true, 0);    // A 点台下电梯位箱 (Elevator! 可跳上并二段跳上 A 包点!)
   // A 斜坡顶部经典绿色油桶 & 东侧灰铁滑门装饰（还原实景图细节）
   [29.8, 30.7].forEach((bx) => {
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.95, 12), greenBoxMat);
@@ -1081,11 +1081,13 @@
   bulletEnvMeshes.push(aGate);
 
   addDust2Car(31.2, 0, -5.0, 0.12, 0x265480);                     // A 大蓝车（必须绕过 A 大拐角才看得到！）
-  addBlock(26.8, 14.4, 29.2, 16.6, 1.52, greenBoxMat, true, 0);   // A 大蓝箱掩体 (Long Blue Box! 可跳上!)
-  addBlock(-25.5, -22.5, -22.8, -19.8, 1.55, crateMat, true, 0.4);// B 点中心双堆箱（可蹲跳上去！）
-  addBlock(-21.2, -27.5, -18.8, -25.2, 1.48, greenBoxMat, true, 0.4);// B 点大箱（可跳上！）
+  addBlock(26.8, 14.4, 29.2, 16.6, 1.80, greenBoxMat, true, 0);   // A 大蓝箱掩体 (1.80m 全身掩体!)
+  addBlock(28.0, 16.6, 29.2, 17.6, 1.05, crateMat, true, 0);      // A 大蓝箱旁垫脚箱（可二段跳上蓝箱！）
+  addBlock(-25.5, -22.5, -22.8, -19.8, 1.88, crateMat, true, 0.4);// B 点中心双堆箱（1.88m 全身掩体！）
+  addBlock(-22.8, -21.6, -21.6, -20.2, 1.12, greenBoxMat, true, 0.4);// B 点中心垫脚矮箱（可二段跳上双堆箱！）
+  addBlock(-21.2, -27.5, -18.8, -25.2, 1.78, greenBoxMat, true, 0.4);// B 点大箱（1.78m 全身掩体！）
   addDust2Car(-31.2, 0.4, -14.2, -0.18, 0x526478);                // B 点汽车
-  addBlock(-10.5, -24.0, -8.2, -21.8, 1.48, crateMat, true, 0);   // CT 中路掩体箱（可跳上！）
+  addBlock(-10.5, -24.0, -8.2, -21.8, 1.78, crateMat, true, 0);   // CT 中路掩体箱（1.78m 全身掩体！）
 
   // 沙漠棕榈树（含 A 包点后方三棵经典棕榈树，还原实景图！）
   addPalmTree(-13, 2.8, 30, 5.8);
@@ -2366,10 +2368,65 @@
     }
   }
 
-  // ==================== AI 视线与决策（严格双向射线防穿墙 + 真实子弹碰撞检测！） ====================
+  // ==================== AI 视线与决策（3D AABB 精确撞箱检测 + 双向网格射线 + 真实枪口防穿箱！） ====================
   const aiRay = new THREE.Raycaster();
   const aiVec = new THREE.Vector3();
   const aiVecRev = new THREE.Vector3();
+
+  // 解析几何 3D AABB 射线撞墙/撞箱检测（不受 Three.js 背面剔除影响，返回最近碰撞距离或 Infinity）
+  function rayWallColliderDist(origin, dir, maxDist) {
+    let bestT = Infinity;
+    const pad = 0.02;
+    for (const b of wallColliders) {
+      const minX = b.minX - pad, maxX = b.maxX + pad;
+      const minY = b.minY - pad, maxY = b.maxY + pad;
+      const minZ = b.minZ - pad, maxZ = b.maxZ + pad;
+
+      let tMin = 0;
+      let tMax = Math.min(maxDist, bestT);
+
+      if (Math.abs(dir.x) < 1e-8) {
+        if (origin.x < minX || origin.x > maxX) continue;
+      } else {
+        const inv = 1 / dir.x;
+        let t1 = (minX - origin.x) * inv;
+        let t2 = (maxX - origin.x) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) continue;
+      }
+
+      if (Math.abs(dir.y) < 1e-8) {
+        if (origin.y < minY || origin.y > maxY) continue;
+      } else {
+        const inv = 1 / dir.y;
+        let t1 = (minY - origin.y) * inv;
+        let t2 = (maxY - origin.y) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) continue;
+      }
+
+      if (Math.abs(dir.z) < 1e-8) {
+        if (origin.z < minZ || origin.z > maxZ) continue;
+      } else {
+        const inv = 1 / dir.z;
+        let t1 = (minZ - origin.z) * inv;
+        let t2 = (maxZ - origin.z) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) continue;
+      }
+
+      if (tMax >= 0 && tMin <= maxDist) {
+        bestT = Math.min(bestT, Math.max(0, tMin));
+      }
+    }
+    return bestT;
+  }
 
   function hasLineOfSight(fromPos, toPos) {
     aiVec.subVectors(toPos, fromPos);
@@ -2377,14 +2434,15 @@
     if (dist > 74) return false;
     if (dist < 0.08) return true;
     aiVec.divideScalar(dist);
-    // 正向射线（极小余量 0.04m，彻底杜绝玩家贴掩体/薄墙时提前截断穿墙！）
+    // 1. 解析 3D AABB 检测：任何墙体/箱子/车辆在路径上直接拦截（100% 不穿箱！）
+    if (rayWallColliderDist(fromPos, aiVec, dist - 0.02) < dist - 0.02) return false;
+    // 2. Three.js 双向网格射线（拦截门板、桥面、斜坡、油桶等非轴对齐几何体）
     aiRay.set(fromPos, aiVec);
-    aiRay.far = dist - 0.04;
+    aiRay.far = dist - 0.02;
     if (aiRay.intersectObjects(bulletEnvMeshes, false).length > 0) return false;
-    // 反向射线（防止任一方紧贴墙体时 FrontSide 背面剔除漏判穿墙！）
     aiVecRev.copy(aiVec).negate();
     aiRay.set(toPos, aiVecRev);
-    aiRay.far = dist - 0.04;
+    aiRay.far = dist - 0.02;
     return aiRay.intersectObjects(bulletEnvMeshes, false).length === 0;
   }
 
@@ -2429,7 +2487,9 @@
       if (state.phase !== 'live') continue;
 
       const botEye = new THREE.Vector3(bot.root.position.x, bot.root.position.y + 1.55, bot.root.position.z);
-      const canSee = state.alive && hasLineOfSight(botEye, playerEye);
+      const botMuzzle = new THREE.Vector3(bot.root.position.x, bot.root.position.y + 1.32, bot.root.position.z);
+      // 必须人机视线 AND 真实枪口位置均无箱子/墙体遮挡，才允许锁定开火！
+      const canSee = state.alive && hasLineOfSight(botEye, playerEye) && hasLineOfSight(botMuzzle, playerEye);
       bot.seenPlayer = canSee;
 
       if (canSee) {
@@ -2452,36 +2512,41 @@
 
         bot.fireCooldown -= dt;
         if (bot.spotTimer >= diff.reaction && bot.fireCooldown <= 0) {
-          // 急停横移后重新校验真实视线，绝不允许横移进掩体后隔墙开枪！
+          // 急停横移后用真实枪口重新校验视线，绝不允许隔箱/隔墙开枪！
           botEye.set(bot.root.position.x, bot.root.position.y + 1.55, bot.root.position.z);
-          if (!hasLineOfSight(botEye, playerEye)) {
+          botMuzzle.set(bot.root.position.x, bot.root.position.y + 1.32, bot.root.position.z);
+          if (!hasLineOfSight(botEye, playerEye) || !hasLineOfSight(botMuzzle, playerEye)) {
             bot.seenPlayer = false;
             continue;
           }
           const wep = CS_WEAPONS[bot.weaponId] || CS_WEAPONS.ak47;
           bot.fireCooldown = (wep.isSniper ? 1.45 : diff.fireInterval) * (0.85 + Math.random() * 0.4);
-          const dist = botEye.distanceTo(playerEye);
+          const dist = botMuzzle.distanceTo(playerEye);
           playGunSound(wep, Math.max(0.15, 1 - dist / 62));
 
-          const dir = new THREE.Vector3().subVectors(playerEye, botEye).normalize();
+          const dir = new THREE.Vector3().subVectors(playerEye, botMuzzle).normalize();
           const err = diff.spread * (1 + dist * 0.015);
           dir.x += (Math.random() - 0.5) * err;
           dir.y += (Math.random() - 0.5) * err;
           dir.z += (Math.random() - 0.5) * err;
           dir.normalize();
 
-          // 真实子弹弹道碰墙检测：若该发子弹打中墙体/箱子，则火星四溅且绝不穿墙伤人！
-          aiRay.set(botEye, dir);
-          aiRay.far = dist + 0.25;
+          // 双重弹道防穿箱：3D AABB 撞箱检测 + Three.js 网格射线检测，打中任意箱子/墙体立即截停！
+          const aabbHitDist = rayWallColliderDist(botMuzzle, dir, dist + 0.1);
+          aiRay.set(botMuzzle, dir);
+          aiRay.far = dist + 0.1;
           const wallHits = aiRay.intersectObjects(bulletEnvMeshes, false);
-          if (wallHits.length > 0 && wallHits[0].distance < dist - 0.12) {
-            spawnTracer(botEye.clone().add(new THREE.Vector3(0, -0.22, 0)), wallHits[0].point, 0xf97316);
-            spawnParticles(wallHits[0].point, 0xd4c09a, 4);
+          const meshHitDist = wallHits.length > 0 ? wallHits[0].distance : Infinity;
+          const blockDist = Math.min(aabbHitDist, meshHitDist);
+          if (blockDist < dist - 0.03) {
+            const hitPt = botMuzzle.clone().addScaledVector(dir, blockDist);
+            spawnTracer(botMuzzle, hitPt, 0xf97316);
+            spawnParticles(hitPt, 0xd4c09a, 4);
             continue;
           }
 
-          const aimEnd = botEye.clone().addScaledVector(dir, dist);
-          spawnTracer(botEye.clone().add(new THREE.Vector3(0, -0.22, 0)), aimEnd, 0xf97316);
+          const aimEnd = botMuzzle.clone().addScaledVector(dir, dist);
+          spawnTracer(botMuzzle, aimEnd, 0xf97316);
 
           const missDist = aimEnd.distanceTo(playerEye);
           if (missDist < 0.52) {
