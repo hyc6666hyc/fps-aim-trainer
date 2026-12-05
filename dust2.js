@@ -206,6 +206,8 @@
     playerFeetY: 0,
     velY: 0,
     grounded: true,
+    jumpBuffer: 0,
+    coyoteTimer: 0,
     crouching: false,
     walking: false,
     velocity: new THREE.Vector3(),
@@ -923,14 +925,14 @@
   addRamp(-23, 23, -16, 32, 1.6, 2.8, 'E', platFloorMat);         // T家 -> B外西坡
   addRamp(10, 21, 16, 31, 1.4, 2.8, 'W', platFloorMat);           // T家 -> A门外东坡
 
-  // 中路 Top Mid (y = 1.2m) -> 中路斜坡下至 Mid Doors (y = 0.0m)
-  addPlatform(-11, 5, 9, 14, 1.2, platFloorMat);                  // Top Mid
-  addRamp(-9, -14, 4, 5, 0.0, 1.2, 'S', sandFloorMat);            // Mid 中路斜坡
+  // 中路 Top Mid (y = 1.2m，收紧至写实 13m) -> 紧凑 7.8m 中路斜坡下至 Mid Doors (y = 0.0m)
+  addPlatform(-5.2, 5, 7.8, 14, 1.2, platFloorMat);               // Top Mid
+  addRamp(-5.2, -14, 2.6, 5, 0.0, 1.2, 'S', sandFloorMat);        // Mid 紧凑中路斜坡 (7.8m 宽!)
 
   // A 小道 Catwalk (y = 2.0m) -> 上 A 小道阶梯 (y = 2.0m -> 2.7m) -> 跨警家下穿隧道高架桥直达 A 包点！
-  addRamp(4, 3, 9.5, 9, 1.2, 2.0, 'N', platFloorMat);             // Top Mid 上 A 小道
-  addPlatform(4, -16.5, 9.5, 3, 2.0, platFloorMat);               // A 小道直廊（紧贴中路高出！）
-  addRamp(9.5, -16.5, 16.5, -11.5, 2.0, 2.7, 'E', platFloorMat);  // A 小道转东上阶梯（北侧高墙完全不漏给警家！）
+  addRamp(2.6, 3, 7.8, 9, 1.2, 2.0, 'N', platFloorMat);           // Top Mid 上 A 小道
+  addPlatform(2.6, -16.5, 7.8, 3, 2.0, platFloorMat);             // A 小道直廊（紧贴紧凑中路高出！）
+  addRamp(7.8, -16.5, 16.5, -11.5, 2.0, 2.7, 'E', platFloorMat);  // A 小道转东上阶梯（北侧高墙完全不漏给警家！）
   addPlatform(16.5, -16.5, 21.5, -11.5, 2.7, platFloorMat);       // A 小道转角平台
   addOverpass(16.5, -24.0, 21.5, -16.5, 2.7, 0.34, platFloorMat); // A 小道高架桥（下方 y=0..2.36m 为 CT 警家回防 A 点下穿隧道！）
 
@@ -949,7 +951,7 @@
   // B 外 + B 二层隧道 (y = 1.4m) + B 暗道下坡入中路 + B 洞口入 B 点
   addPlatform(-33, 15, -21, 32, 1.6, platFloorMat);               // B 外空地
   addPlatform(-33, -8, -21, 15, 1.4, darkWallMat);                // B 二层隧道 (Upper Tunnels)
-  addRamp(-21, -7, -9, -2, 0.3, 1.4, 'W', darkWallMat);           // B 暗道 (Lower Tunnels 连接中路!)
+  addRamp(-21, -7, -5.2, -2, 0.3, 1.4, 'W', darkWallMat);         // B 暗道 (Lower Tunnels 连接紧凑中路!)
   addRamp(-30, -11, -24, -8, 0.4, 1.4, 'S', darkWallMat);         // B 洞口小坡入 B 点
 
   // B 包点主地面 (y = 0.4m) + B 点后高台 Back Plat (y = 1.3m)
@@ -970,9 +972,9 @@
   // 悬空视线遮挡门楣（y=3.15..8.5m）：站或蹲在 T 家(视线3.85~4.42m)均完全看不到中门，直走跳下 Suicide(头顶2.75m)直接从下方穿行并看到中门！
   addBlock(-5.5, 19.5, 1.5, 21.5, 5.35, sandstoneMat, false, 3.15);
 
-  // --- 西侧建筑（分隔 B 隧道 与 中路，保留南通道与 B 暗道 z:-7..-2） ---
-  addBlock(-21, -2, -11, 15, 8.2, sandstoneMat);                  // B 隧道东侧主楼
-  addBlock(-21, -13, -9, -7, 8.2, sandstoneMat);                  // B 暗道北侧大楼
+  // --- 西侧建筑（东推至 x=-5.2，将中路收窄为真实 7.8m 紧凑通道，保留 B 暗道 z:-7..-2） ---
+  addBlock(-21, -2, -5.2, 15, 8.2, sandstoneMat);                 // B 隧道东侧主楼（紧贴紧凑中路西边）
+  addBlock(-21, -13, -5.2, -7, 8.2, sandstoneMat);                // B 暗道北侧大楼
 
   // B 隧道顶棚 + 暖黄隧道吊灯
   const bTunRoof = new THREE.Mesh(new THREE.BoxGeometry(13, 0.5, 24), darkWallMat);
@@ -1000,7 +1002,7 @@
 
   // --- 中门（Mid Doors：两侧墙体严丝合缝无任何空白，仅正中紧实双开木门！） ---
   addBlock(-16, -15, -2.0, -13.4, 7.0, sandstoneMat);             // 中门西墙（紧贴左门框）
-  addBlock(1.0, -15, 4.2, -13.4, 7.0, sandstoneMat);              // 中门东墙（紧贴右门框）
+  addBlock(1.0, -15, 3.0, -13.4, 7.0, sandstoneMat);              // 中门东墙（紧贴右门框与紧凑 A 小道）
   addBlock(-2.0, -14.9, -1.1, -13.5, 4.2, doorMat, false, 0);     // 左厚木门
   addBlock(0.1, -14.9, 1.0, -13.5, 4.2, doorMat, false, 0);       // 右厚木门（中间留 1.2m 紧实穿行/狙击缝！）
   const midDoorFlapL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.1, 1.15), doorMat);
@@ -1015,9 +1017,9 @@
   bulletEnvMeshes.push(midDoorFlapL, midDoorFlapR, midDoorTop);
 
   // --- 东侧大楼 + 紧凑 A 门小黑屋 + 真实 L 型 A 大拐角遮挡（出 A 门第一眼被拐角楼挡住，绝对看不到蓝车！） ---
-  addBlock(9.5, 8, 14.5, 21, 8.2, plasterMat);                    // A 小道与 A 门外之间的大楼
+  addBlock(7.8, 8, 14.5, 21, 8.2, plasterMat);                    // A 小道与 A 门外之间的大楼（收窄 Top Mid）
   // 关键！A 大拐角大楼向东突出至 x=26.5 (z:-12..10.8)，彻底挡住从 A 门(x=22, z=12)直看蓝车(31,-5)与 A 点的视野！
-  addBlock(9.5, -12, 26.5, 10.8, 8.2, plasterMat);
+  addBlock(7.8, -12, 26.5, 10.8, 8.2, plasterMat);
   // A 门南东封堵高墙（一直封死到南外墙 z=33，必须走小黑屋出 A 门！）
   addBlock(21.5, 13.2, 23.0, 33, 7.2, sandstoneMat);
   // A 门小黑屋 T 侧入口墙（z=16，留紧凑入口 x ∈ [16.5, 19.5]）
@@ -1040,10 +1042,10 @@
   bulletEnvMeshes.push(longRoof, longDoor1, longDoor2, longDoorTop);
 
   // CT 出生点北墙 + A 小道防漏高墙（彻底封死中门东墙至 A 小道拐角接缝，不漏一丝缝给警家！）+ 下穿隧道结构
-  addBlock(4, -27.5, 16.6, -26.5, 7.2, sandstoneMat);             // CT 出生点北墙
+  addBlock(2.6, -27.5, 16.6, -26.5, 7.2, sandstoneMat);           // CT 出生点北墙
   addBlock(15.8, -33, 16.8, -23.8, 7.2, sandstoneMat);            // A 点西侧后高墙（与高架桥西墙重叠无接缝）
-  addBlock(3.5, -17.3, 4.4, -13.0, 7.2, sandstoneMat);            // 封死中门东墙与 A 小道直廊北端之间原 1.5m 缝隙！
-  addBlock(3.5, -17.3, 16.7, -16.4, 7.2, sandstoneMat);           // A 小道阶梯北侧封墙（完全挡住警家看小道！）
+  addBlock(2.2, -17.3, 3.0, -13.0, 7.2, sandstoneMat);            // 封死中门东墙与 A 小道直廊北端之间拐角！
+  addBlock(2.2, -17.3, 16.7, -16.4, 7.2, sandstoneMat);           // A 小道阶梯北侧封墙（完全挡住警家看小道！）
   // A 小道高架桥西侧高墙（y=2.34..7.2m）：上方彻底遮挡警家视野无接缝，下方 y=0..2.34m 留空供 CT 下穿回防 A 点！
   addBlock(15.8, -24.6, 16.7, -16.2, 4.86, sandstoneMat, false, 2.34);
   // A 小道阶梯东侧药店高墙（实景图左侧带绿色 PHARMACIE 牌子的墙面，与拐角大楼重叠无接缝）
@@ -1057,11 +1059,11 @@
   shortCurb.position.set(21.34, 2.88, -20.25);
   scene.add(shortCurb);
   bulletEnvMeshes.push(shortCurb);
-  addBlock(4, -13.2, 4.45, 3, 0.92, darkWallMat, true, 2.0);      // A 小道俯瞰中路护栏矮墙（无缝衔接中门东墙）
+  addBlock(2.6, -13.2, 3.05, 3, 0.92, darkWallMat, true, 2.0);    // A 小道俯瞰紧凑中路护栏矮墙（无缝衔接中门东墙）
 
   // ==================== 3. 紧凑 Dust2 经典掩体（主掩体真全身高防穿箱 + 旁配垫脚箱可二段跳上！） ====================
   addBlock(-4.45, 16.5, -2.25, 18.9, 1.42, crateMat, true, 1.0);  // 中路暗道(Suicide)左半边经典木箱（蹲下全掩体，可直接跳上！）
-  addBlock(0.6, -4.5, 3.2, -1.8, 1.68, crateMat, true, 0.6);      // 中路 Xbox（可从斜坡跳上并直接跳上 A 小道！）
+  addBlock(0.2, -4.4, 2.6, -1.8, 1.68, crateMat, true, 0.6);      // 中路 Xbox（紧贴 A 小道边沿，跳上直接上 A 小道！）
   // 严格按实景图还原 A 包点主双箱(1.85m 站立全掩体!) + 旁配矮绿箱(1.18m 踩箱可二段跳上主箱!) + 右侧单箱 + 后排忍者箱 + 电梯位箱
   addBlock(22.2, -27.2, 24.4, -25.0, 1.85, crateMat, true, 2.7);  // A 点前排主双箱（1.85m 全身掩体，绝不露头！）
   addBlock(24.4, -26.8, 25.8, -25.2, 1.18, greenBoxMat, true, 2.7);// A 点前排垫脚矮箱（轻松跳上，并可二段跳上主双箱！）
@@ -1092,7 +1094,7 @@
   // 沙漠棕榈树（含 A 包点后方三棵经典棕榈树，还原实景图！）
   addPalmTree(-13, 2.8, 30, 5.8);
   addPalmTree(7, 2.8, 31, 5.6);
-  addPalmTree(7.5, 1.2, 12.5, 5.2);
+  addPalmTree(6.2, 1.2, 12.5, 5.2);
   addPalmTree(16, 1.4, 28, 5.8);
   addPalmTree(22, 2.7, -32.2, 6.2);
   addPalmTree(27.5, 2.7, -32.2, 5.8);
@@ -1103,7 +1105,7 @@
   addWallSign('GOOSE', 30.5, 5.0, -32.85, 0, '#991b1b');
   addWallSign('A SITE', 25, 5.4, -32.85, 0);
   addWallSign('B SITE', -24, 3.6, -32.85, 0);
-  addWallSign('A →', 9.35, 4.2, -6, -Math.PI / 2);
+  addWallSign('A →', 7.65, 4.2, -6, -Math.PI / 2);
   addWallSign('← B', -15.35, 3.2, -18, Math.PI / 2);
   addWallSign('LONG A', 24.5, 4.2, 10.9, 0, '#b45309');
   addWallSign('PHARMACIE', 22.05, 3.3, -15.2, Math.PI / 2, '#166534');
@@ -1173,13 +1175,13 @@
     if (x >= 26 && z > -12 && z <= 10) return 'A 大道 (Long A)';
     if (x >= 14 && x < 22 && z >= 8 && z <= 16) return 'A 门小黑屋 (Long Doors)';
     if (x >= 10 && x < 22 && z > 16) return 'A 门外 (Outside Long)';
-    if (x >= 9.5 && x <= 21.5 && z >= -16.5 && z <= -11.5) return 'A 小道阶梯 (Short A)';
-    if (x >= 4 && x <= 9.5 && z > -16.5 && z <= 5) return 'A 小道直廊 (Catwalk)';
-    if (x >= 4 && x < 16.5 && z <= -17.3 && z >= -26.5) return 'CT 出生点 (CT Spawn)';
-    if (x < 4 && x > -16 && z <= -14.5) return 'CT 中路 (CT Mid)';
+    if (x >= 7.8 && x <= 21.5 && z >= -16.5 && z <= -11.5) return 'A 小道阶梯 (Short A)';
+    if (x >= 2.6 && x <= 7.8 && z > -16.5 && z <= 5) return 'A 小道直廊 (Catwalk)';
+    if (x >= 2.6 && x < 16.5 && z <= -17.3 && z >= -26.5) return 'CT 出生点 (CT Spawn)';
+    if (x < 2.6 && x > -16 && z <= -14.5) return 'CT 中路 (CT Mid)';
     if (x <= -25 && z <= -24) return 'B 点后高台 (Back Plat)';
     if (x <= -16 && z <= -11) return 'B 包点 (B Site)';
-    if (x < -9 && x > -21 && z >= -7 && z <= -2) return 'B 暗道 (Lower Tunnels)';
+    if (x < -5.2 && x > -21 && z >= -7 && z <= -2) return 'B 暗道 (Lower Tunnels)';
     if (x <= -21 && z > -11 && z <= 15) return 'B 二层隧道 (Upper Tunnels)';
     if (x <= -16 && z > 15) return 'B 隧道外 (Outside Tunnels)';
     if (z >= 5 && z <= 14) return '中路上段 (Top Mid)';
@@ -1233,7 +1235,7 @@
     { id: 't_spawn',      x: -1.0, y: 2.8, z: 28,    links: ['suicide', 'out_btun', 'out_long'] },
     { id: 'suicide',      x: -0.9, y: 1.0, z: 19,    links: ['t_spawn', 'top_mid'] },
     { id: 'top_mid',      x: -1.2, y: 1.2, z: 9.5,   links: ['suicide', 'mid_center', 'cat_ramp'] },
-    { id: 'mid_center',   x: -1.5, y: 0.4, z: -4,    links: ['top_mid', 'lower_tun', 'mid_door'] },
+    { id: 'mid_center',   x: -2.2, y: 0.4, z: -4,    links: ['top_mid', 'lower_tun', 'mid_door'] },
     { id: 'mid_door',     x: -0.5, y: 0.0, z: -14.2, links: ['mid_center', 'ct_mid'] },
     { id: 'ct_mid',       x: -4.5, y: 0.0, z: -19,   links: ['mid_door', 'ct_spawn', 'b_doors'] },
     { id: 'ct_spawn',     x: 10.5, y: 0.0, z: -21,   links: ['ct_mid', 'ct_underpass'] },
@@ -1245,10 +1247,10 @@
     { id: 'a_ramp_top',   x: 29.5, y: 2.7, z: -25.8, links: ['a_ramp', 'a_site', 'a_plant'] },
     { id: 'a_site',       x: 25.5, y: 2.7, z: -28.8, links: ['a_ramp_top', 'a_plant', 'short_exit'] },
     { id: 'a_plant',      x: 27.5, y: 2.7, z: -30.5, links: ['a_site', 'a_ramp_top'] },
-    { id: 'cat_ramp',     x: 6.8,  y: 1.6, z: 5,     links: ['top_mid', 'catwalk'] },
-    { id: 'catwalk',      x: 6.8,  y: 2.0, z: -8,    links: ['cat_ramp', 'cat_turn'] },
-    { id: 'cat_turn',     x: 7.0,  y: 2.0, z: -14.0, links: ['catwalk', 'short_stairs'] },
-    { id: 'short_stairs', x: 14.5, y: 2.5, z: -14.0, links: ['cat_turn', 'short_corner'] },
+    { id: 'cat_ramp',     x: 5.3,  y: 1.6, z: 5,     links: ['top_mid', 'catwalk'] },
+    { id: 'catwalk',      x: 5.3,  y: 2.0, z: -8,    links: ['cat_ramp', 'cat_turn'] },
+    { id: 'cat_turn',     x: 5.3,  y: 2.0, z: -14.0, links: ['catwalk', 'short_stairs'] },
+    { id: 'short_stairs', x: 13.0, y: 2.4, z: -14.0, links: ['cat_turn', 'short_corner'] },
     { id: 'short_corner', x: 19.0, y: 2.7, z: -14.0, links: ['short_stairs', 'short_bridge'] },
     { id: 'short_bridge', x: 19.0, y: 2.7, z: -19.5, links: ['short_corner', 'short_exit'] },
     { id: 'short_exit',   x: 19.5, y: 2.7, z: -26.0, links: ['short_bridge', 'a_site'] },
@@ -1260,7 +1262,7 @@
     { id: 'a_long',       x: 28.2, y: 0.0, z: -4,    links: ['long_turn', 'a_ramp_bot', 'a_cross'] },
     { id: 'out_btun',     x: -26,  y: 1.6, z: 26,    links: ['t_spawn', 'up_btun'] },
     { id: 'up_btun',      x: -27,  y: 1.4, z: 4,     links: ['out_btun', 'lower_tun', 'b_exit'] },
-    { id: 'lower_tun',    x: -15,  y: 0.9, z: -4.5,  links: ['up_btun', 'mid_center'] },
+    { id: 'lower_tun',    x: -12.5,y: 0.9, z: -4.5,  links: ['up_btun', 'mid_center'] },
     { id: 'b_exit',       x: -27,  y: 0.9, z: -9.5,  links: ['up_btun', 'b_site'] },
     { id: 'b_site',       x: -26,  y: 0.4, z: -18,   links: ['b_exit', 'b_plant', 'b_doors'] },
     { id: 'b_plant',      x: -25,  y: 0.4, z: -25,   links: ['b_site', 'b_doors'] },
@@ -2841,8 +2843,11 @@
     if (!state.locked) return;
 
     if (code === 'KeyN' && state.phase === 'freeze') state.phaseTimer = 0.05;
-    if (code === 'Space' && state.grounded && state.phase === 'live' && !state.planting && !state.defusing) {
-      state.velY = CONFIG.jumpVel; state.grounded = false;
+    if (code === 'Space') {
+      e.preventDefault();
+      if (state.phase !== 'freeze' && !state.planting && !state.defusing) {
+        state.jumpBuffer = 0.16;
+      }
     }
     if (code === 'KeyE' && !e.repeat) {
       const site = getPlayerSite();
@@ -3068,7 +3073,9 @@
       }
 
       const groundY = getFloorY(camera.position.x, camera.position.z, state.playerFeetY, true);
+      if (state.jumpBuffer > 0) state.jumpBuffer -= dt;
       if (state.grounded) {
+        state.coyoteTimer = 0.11;
         if (state.playerFeetY > groundY + 0.45) {
           // 从高台或箱子边缘跳下/掉落
           state.grounded = false;
@@ -3077,6 +3084,18 @@
           state.playerFeetY = THREE.MathUtils.lerp(state.playerFeetY, groundY, Math.min(1, 22 * dt));
         }
       } else {
+        if (state.coyoteTimer > 0) state.coyoteTimer -= dt;
+      }
+
+      // 丝滑起跳判定（预输入缓冲 0.16s + 土狼时间 0.11s + 支持按住空格连跳，彻底杜绝按空格跳不起来！）
+      if ((state.jumpBuffer > 0 || state.keys['Space']) && (state.grounded || state.coyoteTimer > 0)) {
+        state.velY = CONFIG.jumpVel;
+        state.grounded = false;
+        state.jumpBuffer = 0;
+        state.coyoteTimer = 0;
+      }
+
+      if (!state.grounded) {
         state.velY -= CONFIG.gravity * dt;
         state.playerFeetY += state.velY * dt;
         // 若在 A 小道下方隧道内起跳，头部撞到桥底平滑回落不穿模
@@ -3090,7 +3109,7 @@
             }
           }
         }
-        if (state.playerFeetY <= groundY && state.velY <= 2.4) {
+        if (state.playerFeetY <= groundY && state.velY <= 0.6) {
           state.playerFeetY = groundY;
           state.velY = 0;
           state.grounded = true;
