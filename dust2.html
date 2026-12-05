@@ -3,40 +3,34 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CS2 Dust2 · 1v5 爆破模式</title>
+  <title>COUNTER-STRIKE 2 · Dust II (1v5)</title>
   <link rel="stylesheet" href="dust2.css" />
 </head>
 <body>
   <div id="game-container"></div>
-
-  <!-- 受击红屏闪烁 -->
   <div id="damage-vignette"></div>
 
-  <!-- 顶部 CS2 回合计时与比分 -->
-  <header id="cs-topbar">
-    <div class="side-box side-t">
-      <span class="side-tag">T</span>
-      <span class="side-alive" id="alive-t">1</span>
-      <span class="side-score" id="score-t">0</span>
+  <!-- CS2 顶部中央：双方存活头像格 + 比分 + 回合计时 -->
+  <header id="cs2-topbar">
+    <div class="cs2-team-pips pips-t" id="pips-t"></div>
+    <div class="cs2-score-core">
+      <div class="cs2-score-num score-t" id="score-t">0</div>
+      <div class="cs2-clock-wrap" id="timer-box">
+        <div class="cs2-clock" id="round-clock">1:55</div>
+        <div class="cs2-phase" id="round-phase">FREEZE · R1</div>
+      </div>
+      <div class="cs2-score-num score-ct" id="score-ct">0</div>
     </div>
-    <div class="timer-box" id="timer-box">
-      <div class="round-phase" id="round-phase">准备中</div>
-      <div class="round-clock" id="round-clock">1:55</div>
-    </div>
-    <div class="side-box side-ct">
-      <span class="side-score" id="score-ct">0</span>
-      <span class="side-alive" id="alive-ct">5</span>
-      <span class="side-tag">CT</span>
-    </div>
+    <div class="cs2-team-pips pips-ct" id="pips-ct"></div>
   </header>
 
-  <!-- 左上角 Dust2 实时战术雷达 -->
+  <!-- 左上角：CS2 Dust2 1:1 战术雷达 + 当前报点 -->
   <div id="radar-wrap">
-    <canvas id="radar-canvas" width="184" height="184"></canvas>
+    <canvas id="radar-canvas" width="204" height="204"></canvas>
     <div class="radar-loc" id="radar-loc">T 出生点</div>
   </div>
 
-  <!-- 右上角击杀播报 -->
+  <!-- 右上角：CS2 风格击杀播报 -->
   <div id="killfeed"></div>
 
   <!-- 狙击镜遮罩 -->
@@ -65,59 +59,78 @@
     </div>
   </div>
 
-  <!-- 交互提示 & 下包/拆包/换弹进度条 -->
+  <!-- 中央交互提示 & 装包/拆包/换弹进度条 -->
   <div id="action-prompt"></div>
   <div id="progress-wrap">
     <div class="progress-title" id="progress-title">正在安装 C4…</div>
     <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
   </div>
 
-  <!-- 回合结束大横幅 -->
+  <!-- 回合结束 CS2 横幅 -->
   <div id="round-banner">
+    <div class="rb-accent" id="rb-accent"></div>
     <div class="rb-title" id="rb-title">T 阵营获胜</div>
     <div class="rb-sub" id="rb-sub">全歼敌军 · +$3,250</div>
   </div>
 
-  <!-- 灵敏度提示 -->
-  <div id="sens-toast">灵敏度 1.00</div>
+  <!-- 系统提示 Toast -->
+  <div id="sens-toast">鼠标灵敏度 1.00</div>
 
-  <!-- 左下角：经济、血量、护甲 -->
-  <div id="hud-vitals">
-    <div class="money-row">
-      <span class="money-val" id="hud-money">$800</span>
-      <span class="buy-hint" id="hud-buy-hint">按 <kbd>B</kbd> 购买装备</span>
-    </div>
-    <div class="vitals-row">
-      <div class="vital-card">
-        <span class="vital-icon hp">✚</span>
-        <span class="vital-num" id="hud-hp">100</span>
-      </div>
-      <div class="vital-card">
-        <span class="vital-icon armor" id="hud-armor-icon">🛡</span>
-        <span class="vital-num" id="hud-armor">0</span>
-      </div>
-      <div class="vital-card kit-card" id="hud-kit" style="display:none;">
-        <span class="vital-icon kit">🔧</span>
-        <span class="kit-text">拆弹器</span>
-      </div>
+  <!-- CS2 左下角：经济 & 装备提示 -->
+  <div id="cs2-money-box">
+    <div class="cs2-money" id="hud-money">$800</div>
+    <div class="cs2-buy-badge" id="hud-buy-hint">🛒 按 <kbd>B</kbd> 买枪 · <kbd>N</kbd> 跳过冻结</div>
+    <div class="cs2-gear-badges">
+      <span class="gear-pill" id="hud-kit" style="display:none;">🔧 拆弹器</span>
+      <span class="gear-pill c4-pill" id="hud-c4-badge" style="display:none;">💣 携带 C4</span>
     </div>
   </div>
 
-  <!-- 右下角：武器槽位与弹药 -->
-  <div id="hud-weapon">
-    <div class="weapon-slots" id="weapon-slots">
-      <div class="w-slot" data-slot="1"><span class="w-key">1</span><span id="slot-1-name">无主武器</span></div>
-      <div class="w-slot active" data-slot="2"><span class="w-key">2</span><span id="slot-2-name">Glock-18</span></div>
-      <div class="w-slot" data-slot="3"><span class="w-key">3</span><span>蝴蝶刀</span></div>
-      <div class="w-slot" data-slot="4" id="slot-4-el"><span class="w-key">4</span><span>C4 炸弹</span></div>
+  <!-- CS2 底部中央：生命值 / 护甲卡片 + 醒目弹匣/子弹条显示 -->
+  <div id="cs2-bottom-center">
+    <!-- 左半：HP 与 护甲（CS2 经典中下布局） -->
+    <div class="cs2-vitals-card" id="cs2-vitals-card">
+      <div class="cs2-vital-col">
+        <div class="cs2-vital-top">
+          <span class="cs2-icon-hp">✚</span>
+          <span class="cs2-big-num" id="hud-hp">100</span>
+        </div>
+        <div class="cs2-bar-track"><div class="cs2-bar-fill hp-fill" id="hud-hp-bar"></div></div>
+      </div>
+      <div class="cs2-divider"></div>
+      <div class="cs2-vital-col armor-col">
+        <div class="cs2-vital-top">
+          <span class="cs2-icon-armor" id="hud-armor-icon">🛡</span>
+          <span class="cs2-big-num armor-num" id="hud-armor">0</span>
+        </div>
+        <div class="cs2-bar-track"><div class="cs2-bar-fill armor-fill" id="hud-armor-bar"></div></div>
+      </div>
     </div>
-    <div class="weapon-footer">
-      <div class="weapon-name" id="hud-weapon-name">Glock-18</div>
-      <div class="weapon-ammo"><span id="hud-mag">20</span> <small id="hud-res">/ 120</small></div>
+
+    <!-- 右半：CS2 大号弹匣数字 + 实时可视化子弹条 -->
+    <div class="cs2-ammo-card" id="cs2-ammo-card">
+      <div class="cs2-ammo-top">
+        <span class="cs2-wep-label" id="hud-weapon-name">GLOCK-18</span>
+        <div class="cs2-ammo-nums">
+          <span class="cs2-mag-num" id="hud-mag">20</span>
+          <span class="cs2-res-sep">/</span>
+          <span class="cs2-res-num" id="hud-res">120</span>
+        </div>
+      </div>
+      <div class="cs2-ammo-pips" id="hud-ammo-pips"></div>
+      <div class="cs2-reload-warn" id="hud-reload-warn">弹药不足 · 按 R 换弹</div>
     </div>
   </div>
 
-  <!-- 底部操作栏 -->
+  <!-- CS2 右下角：极简武器槽位 -->
+  <div id="cs2-inventory">
+    <div class="cs2-slot" data-slot="1"><span class="slot-name" id="slot-1-name">无主武器</span><span class="slot-key">1</span></div>
+    <div class="cs2-slot active" data-slot="2"><span class="slot-name" id="slot-2-name">Glock-18</span><span class="slot-key">2</span></div>
+    <div class="cs2-slot" data-slot="3"><span class="slot-name">蝴蝶刀</span><span class="slot-key">3</span></div>
+    <div class="cs2-slot" data-slot="4" id="slot-4-el"><span class="slot-name">C4 炸弹</span><span class="slot-key">4</span></div>
+  </div>
+
+  <!-- 极简底部按键条 -->
   <div id="hud-hints">
     <span><kbd>WASD</kbd> 移动</span>
     <span><kbd>Space</kbd> 跳</span>
@@ -127,7 +140,6 @@
     <span><kbd>R</kbd> 换弹</span>
     <span><kbd>E</kbd> 下包/拆包/捡枪</span>
     <span><kbd>Tab</kbd> 战绩</span>
-    <span><kbd>1-4</kbd>/<kbd>Q</kbd> 切枪</span>
     <span><kbd>ESC</kbd> 菜单</span>
   </div>
 
@@ -135,7 +147,7 @@
   <div id="scoreboard" class="hidden">
     <div class="sb-panel">
       <div class="sb-header">
-        <span class="sb-title">炙热沙城 II · 1v5 爆破战绩板</span>
+        <span class="sb-title">COUNTER-STRIKE 2 · DUST II (1v5)</span>
         <span class="sb-score" id="sb-score">T 0 : 0 CT</span>
       </div>
       <table class="sb-table">
@@ -156,13 +168,13 @@
     </div>
   </div>
 
-  <!-- CS2 购买菜单（B 键打开/关闭） -->
+  <!-- CS2 风格四栏军火购买菜单（B 键） -->
   <div id="buy-menu" class="hidden">
     <div class="buy-panel">
       <div class="buy-header">
         <div>
-          <h2>CS2 军火商店 <span class="buy-side-tag" id="buy-side-tag">T 阵营</span></h2>
-          <p class="buy-sub">完整 CS2 经济体系 · 无道具纯枪法 · 按 <kbd>N</kbd> 可直接跳过冻结期</p>
+          <h2>CS2 军火装备栏 <span class="buy-side-tag" id="buy-side-tag">T 阵营</span></h2>
+          <p class="buy-sub">完整 CS2 经济系统 · 无道具纯枪法 · 买完按 <kbd>B</kbd> 关闭 / 按 <kbd>N</kbd> 跳过冻结</p>
         </div>
         <div class="buy-money-box">
           <div class="buy-money" id="buy-money">$800</div>
@@ -172,19 +184,19 @@
 
       <div class="buy-columns buy-cols-4">
         <div class="buy-col">
-          <h3>手枪 PISTOLS</h3>
+          <h3>01 · 手枪 PISTOLS</h3>
           <div id="buy-pistols" class="buy-list"></div>
         </div>
         <div class="buy-col">
-          <h3>微冲 SMGS</h3>
+          <h3>02 · 中级武器 SMGS</h3>
           <div id="buy-smgs" class="buy-list"></div>
         </div>
         <div class="buy-col">
-          <h3>步枪 & 狙击 RIFLES</h3>
+          <h3>03 · 步枪与狙击 RIFLES</h3>
           <div id="buy-rifles" class="buy-list"></div>
         </div>
         <div class="buy-col">
-          <h3>护甲与装备 GEAR</h3>
+          <h3>04 · 防具装备 GEAR</h3>
           <div id="buy-gear" class="buy-list"></div>
         </div>
       </div>
@@ -195,18 +207,18 @@
   <div id="overlay">
     <div class="panel">
       <div class="panel-top-row">
-        <div class="panel-badge">CS2 DUST2 · 1v5 爆破模式</div>
+        <div class="panel-badge">COUNTER-STRIKE 2 · DE_DUST2</div>
         <a href="index.html" class="back-link">← 返回打靶场</a>
       </div>
-      <h1 class="panel-title">炙热沙城 II · 1v5 残局</h1>
-      <p class="panel-subtitle">无友方纯 1v5 · 无道具纯枪法 · 可下包/拆包 · 完整 CS2 经济与商店</p>
+      <h1 class="panel-title">炙热沙城 II · 1v5 爆破</h1>
+      <p class="panel-subtitle">1:1 地形高低差还原（A大坑/斜坡/小道过街桥/中门/B隧道/后高台）· CS2 界面与经济</p>
 
       <div class="settings-grid">
         <div class="setting-row">
-          <span>选择你的阵营（切换将重开对局）</span>
+          <span>选择你的阵营（切换将重开整场）</span>
           <div class="seg-group" id="opt-side">
-            <button type="button" class="seg-btn active" data-side="T">T 匪徒（带 C4 下包）</button>
-            <button type="button" class="seg-btn" data-side="CT">CT 反恐（防守拆包）</button>
+            <button type="button" class="seg-btn active" data-side="T">T 匪徒（带 C4 进攻）</button>
+            <button type="button" class="seg-btn" data-side="CT">CT 反恐（守点拆包）</button>
           </div>
         </div>
 
@@ -234,10 +246,10 @@
       </div>
 
       <div class="panel-actions">
-        <button id="btn-play" class="btn-primary">进入 1v5 战局</button>
+        <button id="btn-play" class="btn-primary">进入炙热沙城 II</button>
         <button id="btn-restart-match" class="btn-secondary">重开整场 (MR12)</button>
       </div>
-      <div class="panel-tip">开局按 <kbd>B</kbd> 买枪买甲，进 A/B 包点长按 <kbd>E</kbd> 下包或拆包（敌人外观为两位自定义角色）</div>
+      <div class="panel-tip">开局按 <kbd>B</kbd> 打开 CS2 商店买枪买甲，进 A/B 包点长按 <kbd>E</kbd> 下包/拆包</div>
     </div>
   </div>
 

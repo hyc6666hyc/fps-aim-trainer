@@ -121,8 +121,8 @@
   const CONFIG = {
     standEye: 1.62,
     crouchEye: 1.08,
-    playerRadius: 0.48,
-    jumpVel: 5.4,
+    playerRadius: 0.46,
+    jumpVel: 5.6,
     gravity: 15.8,
     freezeSec: 8.0,
     buyWindowSec: 25.0,
@@ -146,11 +146,10 @@
     roundNum: 1,
     lossStreakT: 0,
     lossStreakCT: 0,
-    phase: 'freeze',          // 'freeze' | 'live' | 'round_end'
+    phase: 'freeze',
     phaseTimer: CONFIG.freezeSec,
     buyElapsed: 0,
 
-    // 玩家状态 & 战绩
     hp: 100,
     armor: 0,
     helmet: false,
@@ -162,7 +161,6 @@
     playerDeaths: 0,
     playerHeadshots: 0,
 
-    // 武器背包
     slots: { 1: null, 2: null, 3: 'knife', 4: 'c4' },
     ammo: {},
     activeSlot: 2,
@@ -182,7 +180,6 @@
     knifeSwingHeavy: false,
     knifeComboAlt: false,
 
-    // C4 炸弹状态（支持携带 / 掉落地面 / 安装 / 拆弹）
     bombPlanted: false,
     bombDropped: false,
     bombSite: null,
@@ -196,7 +193,6 @@
     defuseProgress: 0,
     botDefusing: null,
 
-    // 控制、跳跃、脚步声、压枪
     locked: false,
     buyMenuOpen: false,
     scoreboardOpen: false,
@@ -227,7 +223,6 @@
     dmgFlash: 0,
   };
 
-  // 持久保存 5 名人机整场战绩与经济
   const botProfiles = [
     { name: '电竞男神', skin: 1, kills: 0, deaths: 0, hs: 0, money: 800 },
     { name: '三好学生', skin: 2, kills: 0, deaths: 0, hs: 0, money: 800 },
@@ -255,10 +250,10 @@
   const valSens = document.getElementById('val-sens');
   const optSound = document.getElementById('opt-sound');
 
+  const pipsT = document.getElementById('pips-t');
+  const pipsCT = document.getElementById('pips-ct');
   const elScoreT = document.getElementById('score-t');
   const elScoreCT = document.getElementById('score-ct');
-  const elAliveT = document.getElementById('alive-t');
-  const elAliveCT = document.getElementById('alive-ct');
   const elTimerBox = document.getElementById('timer-box');
   const elRoundPhase = document.getElementById('round-phase');
   const elRoundClock = document.getElementById('round-clock');
@@ -278,24 +273,32 @@
   const progressTitle = document.getElementById('progress-title');
   const progressFill = document.getElementById('progress-fill');
   const roundBanner = document.getElementById('round-banner');
+  const rbAccent = document.getElementById('rb-accent');
   const rbTitle = document.getElementById('rb-title');
   const rbSub = document.getElementById('rb-sub');
   const sensToast = document.getElementById('sens-toast');
 
   const hudMoney = document.getElementById('hud-money');
   const hudBuyHint = document.getElementById('hud-buy-hint');
-  const hudHp = document.getElementById('hud-hp');
-  const hudArmor = document.getElementById('hud-armor');
-  const hudArmorIcon = document.getElementById('hud-armor-icon');
   const hudKit = document.getElementById('hud-kit');
+  const hudC4Badge = document.getElementById('hud-c4-badge');
+  const cs2VitalsCard = document.getElementById('cs2-vitals-card');
+  const cs2AmmoCard = document.getElementById('cs2-ammo-card');
+  const hudHp = document.getElementById('hud-hp');
+  const hudHpBar = document.getElementById('hud-hp-bar');
+  const hudArmor = document.getElementById('hud-armor');
+  const hudArmorBar = document.getElementById('hud-armor-bar');
+  const hudArmorIcon = document.getElementById('hud-armor-icon');
 
-  const weaponSlotsEl = document.getElementById('weapon-slots');
+  const weaponSlotsEl = document.getElementById('cs2-inventory');
   const slot1Name = document.getElementById('slot-1-name');
   const slot2Name = document.getElementById('slot-2-name');
   const slot4El = document.getElementById('slot-4-el');
   const hudWeaponName = document.getElementById('hud-weapon-name');
   const hudMag = document.getElementById('hud-mag');
   const hudRes = document.getElementById('hud-res');
+  const hudAmmoPips = document.getElementById('hud-ammo-pips');
+  const hudReloadWarn = document.getElementById('hud-reload-warn');
 
   const buySideTag = document.getElementById('buy-side-tag');
   const buyMoneyEl = document.getElementById('buy-money');
@@ -339,7 +342,7 @@
     sensToastTimer = setTimeout(() => sensToast.classList.remove('show'), 1450);
   }
 
-  // ==================== Web Audio 程序化 CS2 音效（含脚步、消音、拆包、C4密码、AWP） ====================
+  // ==================== Web Audio 程序化 CS2 音效 ====================
   let audioCtx = null;
   function ensureAudio() {
     if (!audioCtx) {
@@ -400,9 +403,7 @@
     const len = Math.floor(audioCtx.sampleRate * dur);
     const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.23));
-    }
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.23));
     const noise = audioCtx.createBufferSource();
     noise.buffer = buf;
     const bp = audioCtx.createBiquadFilter();
@@ -453,9 +454,7 @@
     setTimeout(() => playTone(1820, 0.07, 0.20, 'square'), 75);
   }
 
-  function playC4Beep(urgent) {
-    playTone(urgent ? 3180 : 2850, 0.075, 0.24, 'square');
-  }
+  function playC4Beep(urgent) { playTone(urgent ? 3180 : 2850, 0.075, 0.24, 'square'); }
 
   function playC4Explosion() {
     if (!state.soundEnabled) return;
@@ -482,10 +481,10 @@
 
   // ==================== Three.js 场景初始化 ====================
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9ac7ea); // 晴朗北非蓝天
-  scene.fog = new THREE.Fog(0xdcc7a6, 38, 122);
+  scene.background = new THREE.Color(0x90c4eb);
+  scene.fog = new THREE.Fog(0xdfcca9, 44, 145);
 
-  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 170);
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 185);
   camera.rotation.order = 'YXZ';
   scene.add(camera);
 
@@ -500,22 +499,24 @@
   const hemiLight = new THREE.HemisphereLight(0xfff7e6, 0x8a6d48, 0.96);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xffe7c2, 1.18);
-  sunLight.position.set(28, 52, 24);
+  const sunLight = new THREE.DirectionalLight(0xffe7c2, 1.22);
+  sunLight.position.set(34, 60, 26);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048;
   sunLight.shadow.mapSize.height = 2048;
   sunLight.shadow.camera.near = 5;
-  sunLight.shadow.camera.far = 145;
-  sunLight.shadow.camera.left = -56;
-  sunLight.shadow.camera.right = 56;
-  sunLight.shadow.camera.top = 56;
-  sunLight.shadow.camera.bottom = -56;
+  sunLight.shadow.camera.far = 170;
+  sunLight.shadow.camera.left = -64;
+  sunLight.shadow.camera.right = 64;
+  sunLight.shadow.camera.top = 64;
+  sunLight.shadow.camera.bottom = -64;
   scene.add(sunLight);
 
-  // ==================== CS2 Dust2 地图构建（含墙面涂鸦路标、B窗矮墙、隧道灯光、蓝车掩体） ====================
-  const wallColliders = [];     // { minX, maxX, minZ, maxZ, maxY, isCrate }
+  // ==================== 1:1 CS2 de_dust2 真实高程 + 坡道 + 建筑 + 标志点位 ====================
+  // 坐标系：100m x 100m (x ∈ [-50, 50], z ∈ [-50, 50])，北=-Z(CT/A/B)，南=+Z(T家)，西=-X(B点)，东=+X(A大/A点)
+  const wallColliders = [];     // { minX, maxX, minZ, maxZ, minY, maxY, isCrate }
   const bulletEnvMeshes = [];
+  const floorZones = [];        // { x1, z1, x2, z2, yAt(x,z), elevated }
 
   function makeSandTex(bg, line, repX, repY) {
     const c = document.createElement('canvas');
@@ -543,14 +544,14 @@
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = 'rgba(214, 178, 128, 0.22)';
+    ctx.fillStyle = 'rgba(214, 178, 128, 0.20)';
     ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = '#ef4444';
+    ctx.strokeStyle = '#dc2626';
     ctx.lineWidth = 10;
     ctx.setLineDash([20, 14]);
     ctx.strokeRect(12, 12, 232, 232);
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.85)';
-    ctx.font = '900 130px sans-serif';
+    ctx.fillStyle = 'rgba(210, 32, 32, 0.86)';
+    ctx.font = '900 132px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(letter, 128, 134);
@@ -559,11 +560,10 @@
     return t;
   }
 
-  function addWallSign(text, x, y, z, rotY, color = '#dc2626') {
+  function addWallSign(text, x, y, z, rotY, color = '#c92a2a') {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 128;
     const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 256, 128);
     ctx.fillStyle = color;
     ctx.font = '900 62px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
@@ -572,7 +572,7 @@
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
     const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 1.6),
+      new THREE.PlaneGeometry(3.4, 1.7),
       new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
     );
     m.position.set(x, y, z);
@@ -580,106 +580,227 @@
     scene.add(m);
   }
 
-  const floorMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(92, 92),
-    new THREE.MeshStandardMaterial({ map: makeSandTex('#d4b487', 'rgba(128,92,50,0.14)', 22, 22), roughness: 0.9 })
-  );
-  floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.receiveShadow = true;
-  scene.add(floorMesh);
-  bulletEnvMeshes.push(floorMesh);
+  const sandFloorMat = new THREE.MeshStandardMaterial({ map: makeSandTex('#d6b88b', 'rgba(128,92,50,0.14)', 24, 24), roughness: 0.9 });
+  const platFloorMat = new THREE.MeshStandardMaterial({ map: makeSandTex('#c9aa7d', 'rgba(110,76,40,0.16)', 6, 6), roughness: 0.88 });
+  const sandstoneMat = new THREE.MeshStandardMaterial({ map: makeSandTex('#cca677', 'rgba(110,76,40,0.15)', 3, 2), roughness: 0.88 });
+  const plasterMat   = new THREE.MeshStandardMaterial({ map: makeSandTex('#dfc6a2', 'rgba(130,96,60,0.12)', 3, 2), roughness: 0.86 });
+  const darkWallMat  = new THREE.MeshStandardMaterial({ map: makeSandTex('#9c7952', 'rgba(70,48,25,0.2)', 2, 2), roughness: 0.9 });
+  const crateMat     = new THREE.MeshStandardMaterial({ color: 0x8d6138, roughness: 0.85 });
+  const doorMat      = new THREE.MeshStandardMaterial({ color: 0x5d422a, roughness: 0.82 });
+  const greenBoxMat  = new THREE.MeshStandardMaterial({ color: 0x4c6042, roughness: 0.76 });
+  const blueCarMat   = new THREE.MeshStandardMaterial({ color: 0x26517c, roughness: 0.55, metalness: 0.35 });
 
-  const sandstoneMat = new THREE.MeshStandardMaterial({ map: makeSandTex('#cba473', 'rgba(110,76,40,0.16)', 3, 2), roughness: 0.88 });
-  const darkWallMat  = new THREE.MeshStandardMaterial({ map: makeSandTex('#9e7a52', 'rgba(70,48,25,0.2)', 2, 2), roughness: 0.9 });
-  const crateMat     = new THREE.MeshStandardMaterial({ color: 0x8f6239, roughness: 0.85 });
-  const doorMat      = new THREE.MeshStandardMaterial({ color: 0x5c432c, roughness: 0.82 });
-  const greenBoxMat  = new THREE.MeshStandardMaterial({ color: 0x4b5e40, roughness: 0.75 });
-  const blueCarMat   = new THREE.MeshStandardMaterial({ color: 0x2a547e, roughness: 0.55, metalness: 0.35 });
+  // 基础低地面 (y = 0)
+  const baseFloor = new THREE.Mesh(new THREE.PlaneGeometry(108, 108), sandFloorMat);
+  baseFloor.rotation.x = -Math.PI / 2;
+  baseFloor.receiveShadow = true;
+  scene.add(baseFloor);
+  bulletEnvMeshes.push(baseFloor);
 
-  function addBlock(x1, z1, x2, z2, h, mat, isCrate = false) {
-    const w = x2 - x1;
-    const d = z2 - z1;
+  // 添加实心高台（自动生成视觉平台 + 高度查询）
+  function addPlatform(x1, z1, x2, z2, yTop, mat = platFloorMat) {
+    const w = x2 - x1, d = z2 - z1;
+    const thick = Math.max(0.25, yTop + 1.5);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, thick, d), mat);
+    mesh.position.set((x1 + x2) / 2, yTop - thick / 2, (z1 + z2) / 2);
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    scene.add(mesh);
+    bulletEnvMeshes.push(mesh);
+    floorZones.push({ x1, z1, x2, z2, yAt: () => yTop, elevated: yTop >= 1.2 });
+  }
+
+  // 添加平滑 3D 斜坡（dir: 'N'(-Z升高), 'S'(+Z升高), 'E'(+X升高), 'W'(-X升高)）
+  function addRamp(x1, z1, x2, z2, yLow, yHigh, dir, mat = platFloorMat) {
+    const w = x2 - x1, d = z2 - z1;
+    const len = (dir === 'N' || dir === 'S') ? d : w;
+    const dy = yHigh - yLow;
+    const slopeLen = Math.hypot(len, dy);
+    const angle = Math.atan2(dy, len);
+    const geo = new THREE.BoxGeometry(dir === 'E' || dir === 'W' ? slopeLen : w, 0.36, dir === 'N' || dir === 'S' ? slopeLen : d);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set((x1 + x2) / 2, (yLow + yHigh) / 2 - 0.16, (z1 + z2) / 2);
+    if (dir === 'N') mesh.rotation.x = angle;
+    else if (dir === 'S') mesh.rotation.x = -angle;
+    else if (dir === 'E') mesh.rotation.z = angle;
+    else if (dir === 'W') mesh.rotation.z = -angle;
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    scene.add(mesh);
+    bulletEnvMeshes.push(mesh);
+
+    floorZones.push({
+      x1, z1, x2, z2,
+      elevated: Math.max(yLow, yHigh) >= 1.5,
+      yAt: (x, z) => {
+        let t = 0;
+        if (dir === 'N') t = (z2 - z) / (z2 - z1);
+        else if (dir === 'S') t = (z - z1) / (z2 - z1);
+        else if (dir === 'E') t = (x - x1) / (x2 - x1);
+        else if (dir === 'W') t = (x2 - x) / (x2 - x1);
+        return yLow + dy * Math.max(0, Math.min(1, t));
+      },
+    });
+  }
+
+  // 查询任意 (x, z) 位置的真实地面高程（1:1 还原 Dust2 高低差）
+  function getFloorY(x, z) {
+    for (let i = floorZones.length - 1; i >= 0; i--) {
+      const f = floorZones[i];
+      if (x >= f.x1 && x <= f.x2 && z >= f.z1 && z <= f.z2) {
+        return f.yAt(x, z);
+      }
+    }
+    return 0;
+  }
+
+  // 添加墙体/掩体箱（自动适配底部高度）
+  function addBlock(x1, z1, x2, z2, h, mat, isCrate = false, baseY = 0) {
+    const w = x2 - x1, d = z2 - z1;
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    mesh.position.set((x1 + x2) / 2, h / 2, (z1 + z2) / 2);
+    mesh.position.set((x1 + x2) / 2, baseY + h / 2, (z1 + z2) / 2);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
     bulletEnvMeshes.push(mesh);
-    wallColliders.push({ minX: x1, maxX: x2, minZ: z1, maxZ: z2, maxY: h, isCrate });
+    wallColliders.push({ minX: x1, maxX: x2, minZ: z1, maxZ: z2, minY: baseY, maxY: baseY + h, isCrate });
     return mesh;
   }
 
-  // ---- 外围砂岩高墙 ----
-  addBlock(-44, -44, 44, -43, 7.6, sandstoneMat);
-  addBlock(-44, 43, 44, 44, 7.6, sandstoneMat);
-  addBlock(-44, -44, -43, 44, 7.6, sandstoneMat);
-  addBlock(43, -44, 44, 44, 7.6, sandstoneMat);
+  // ==================== 1. Dust2 真实地形高程与坡道 ====================
+  // T 出生点高台 (y = 3.0m) + 东/西/中路下坡
+  addPlatform(-24, 34, 12, 49, 3.0, platFloorMat);                // T Spawn 高台
+  addRamp(-7, 22, 1, 34, 1.6, 3.0, 'S', platFloorMat);            // 中路 Suicide 狙台坡道
+  addRamp(-34, 34, -24, 46, 1.8, 3.0, 'E', platFloorMat);         // T家 -> B外西坡
+  addRamp(12, 28, 22, 42, 1.6, 3.0, 'W', platFloorMat);           // T家 -> A门外东坡
 
-  // ---- 西侧建筑（B 隧道 & B 暗道） ----
-  addBlock(-22, 8, -14, 32, 6.2, sandstoneMat);
-  addBlock(-22, -23, -14, 0, 6.2, sandstoneMat);
+  // 中路 Top Mid (y = 1.6m) -> 中路斜坡下至 Mid Doors (y = 0.0m)
+  addPlatform(-18, 6, 14, 22, 1.6, platFloorMat);                 // Top Mid
+  addRamp(-14, -20, 6, 6, 0.0, 1.6, 'S', sandFloorMat);           // Mid 中路斜坡（南高北低！）
 
-  // B 隧道顶棚 + 隧道暖黄灯光
-  const bRoof = new THREE.Mesh(new THREE.BoxGeometry(22, 0.5, 42), darkWallMat);
-  bRoof.position.set(-32.5, 5.2, 2);
-  scene.add(bRoof);
-  [-12, 4, 20].forEach((lz) => {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 0.5), new THREE.MeshBasicMaterial({ color: 0xffd580 }));
-    lamp.position.set(-33, 4.9, lz);
+  // A 小道 Catwalk (y = 2.4m) + 上 A 小道楼梯 + 上 A 点阶梯 (y = 2.4m -> 3.0m)
+  addRamp(6, 2, 14, 10, 1.6, 2.4, 'N', platFloorMat);             // Top Mid 上 A 小道
+  addPlatform(6, -24, 14, 2, 2.4, platFloorMat);                  // A 小道直廊 (高于中路!)
+  addRamp(14, -26, 24, -18, 2.4, 3.0, 'E', platFloorMat);         // A 小道转角上 A 点阶梯
+  addPlatform(24, -32, 32, -18, 3.0, platFloorMat);               // Short A 入口平台
+
+  // A 点包点高台 (y = 3.0m) + A 大斜坡 A Ramp (y = 0.0m -> 3.0m)
+  addPlatform(24, -49, 49, -32, 3.0, platFloorMat);               // A Site + Goose 高台
+  addRamp(32, -32, 49, -18, 0.0, 3.0, 'N', platFloorMat);         // A 大斜坡 (A Ramp!)
+
+  // A 门小黑屋 (y = 1.6m) -> A 大斜坡下至 A Long (y = 0.0m) + A 大坑 A Pit (y = -1.1m)
+  addPlatform(22, 8, 34, 38, 1.6, platFloorMat);                  // A 门外 + A 门小黑屋
+  addRamp(34, 8, 40, 20, 0.0, 1.6, 'W', sandFloorMat);            // 出 A 门下坡进入 A 大
+  addRamp(40, 10, 49, 20, -1.1, 0.0, 'N', darkWallMat);           // A 大坑斜坡下探 (-1.1m!)
+  addPlatform(38, 20, 49, 32, -1.1, darkWallMat);                 // A 大坑坑底 (A Pit!)
+
+  // B 外 + B 二层隧道 (y = 1.8m) + B 暗道下坡至中路 + B 洞口下坡入 B 点
+  addPlatform(-49, 20, -30, 46, 1.8, platFloorMat);               // B 外空地
+  addPlatform(-49, -10, -30, 20, 1.6, darkWallMat);               // B 二层隧道 (Upper Tunnels)
+  addRamp(-30, -10, -14, -2, 0.5, 1.6, 'W', darkWallMat);         // B 暗道 (Lower Tunnels 连接中路!)
+  addRamp(-45, -16, -34, -10, 0.4, 1.6, 'S', darkWallMat);        // B 洞口下坡进入 B 点
+
+  // B 包点主地面 (y = 0.4m) + B 点后高台 Back Plat (y = 1.5m)
+  addPlatform(-49, -49, -24, -16, 0.4, sandFloorMat);             // B Site 主地面
+  addPlatform(-49, -49, -38, -36, 1.5, platFloorMat);             // B 点后高台 (Back Plat)
+  addRamp(-38, -46, -33, -36, 0.4, 1.5, 'W', platFloorMat);       // 上 B 点后高台坡道
+
+  // ==================== 2. Dust2 1:1 建筑围墙、双开门与通道 ====================
+  // 外围高墙
+  addBlock(-50, -50, 50, -49, 10, sandstoneMat);
+  addBlock(-50, 49, 50, 50, 10, sandstoneMat);
+  addBlock(-50, -50, -49, 50, 10, sandstoneMat);
+  addBlock(49, -50, 50, 50, 10, sandstoneMat);
+
+  // --- T 出生点与 Suicide 建筑 ---
+  addBlock(-30, 22, -7, 34, 8.2, plasterMat);                     // Suicide 左侧砂岩楼（T家与Top Mid分隔）
+  addBlock(1, 22, 12, 34, 8.2, plasterMat);                       // Suicide 右侧砂岩楼
+  // T家大拱门梁
+  const tArch = new THREE.Mesh(new THREE.BoxGeometry(10, 2.2, 2.2), sandstoneMat);
+  tArch.position.set(-3, 7.6, 33);
+  scene.add(tArch);
+
+  // --- 西侧建筑（分隔 B 隧道 与 中路，保留南通道 z:34..48 和 B 暗道 z:-10..-2） ---
+  addBlock(-30, -2, -18, 22, 8.5, sandstoneMat);                  // B 隧道东侧主楼
+  addBlock(-30, -18, -14, -10, 8.5, sandstoneMat);                // B 暗道北侧大楼
+
+  // B 隧道顶棚 + 隧道暖光吊灯（还原幽暗的 B 二层质感）
+  const bTunRoof = new THREE.Mesh(new THREE.BoxGeometry(20, 0.6, 32), darkWallMat);
+  bTunRoof.position.set(-39.5, 5.6, 5);
+  scene.add(bTunRoof);
+  [-6, 4, 14].forEach((lz) => {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 0.55), new THREE.MeshBasicMaterial({ color: 0xffd580 }));
+    lamp.position.set(-39, 5.2, lz);
     scene.add(lamp);
   });
 
-  // B 隧道出口墙（留 B 洞口 x:-37..-29）
-  addBlock(-43, -21, -37, -19, 6.2, darkWallMat);
-  addBlock(-29, -21, -22, -19, 6.2, darkWallMat);
+  // B 洞口北墙（z=-16，留 B 洞口 x:-45..-35）
+  addBlock(-49, -17, -45, -15, 7.2, darkWallMat);
+  addBlock(-35, -17, -24, -15, 7.2, darkWallMat);
 
-  // B 点东墙：B 门 (z:-30..-23) + B 窗可对枪矮墙 (z:-38..-33, h=1.05m)
-  addBlock(-22, -33, -20, -30, 6.2, sandstoneMat);
-  addBlock(-22, -38, -20, -33, 1.05, darkWallMat, true); // B 窗台：阻挡行走但可架枪对射！
-  addBlock(-22, -43, -20, -38, 6.2, sandstoneMat);
+  // B 点东墙（分隔 B 点与 CT 中路，留 B 门 z:-24..-18 和 B 狗洞/窗 z:-36..-30）
+  addBlock(-25, -30, -23, -24, 7.5, sandstoneMat);
+  addBlock(-25, -36, -23, -30, 1.35, darkWallMat, true, 0);       // B 窗台矮墙（可架枪对射！）
+  addBlock(-25, -49, -23, -36, 7.5, sandstoneMat);
+  // B 门经典斜开双扇木门
+  const bDoor1 = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.6, 2.3), doorMat);
+  bDoor1.position.set(-23.2, 2.2, -23.0);
+  bDoor1.rotation.y = 0.55;
+  scene.add(bDoor1);
 
-  // ---- 东侧建筑（中路 & A 大 & A 小道） ----
-  addBlock(14, -8, 22, 32, 6.2, sandstoneMat);
-  addBlock(20, -20, 22, -16, 6.2, sandstoneMat);
-  addBlock(20, -32, 22, -28, 6.2, sandstoneMat);
+  // --- 中路与中门（Mid Doors，经典狙击缝正对 T 家 Suicide!） ---
+  addBlock(-24, -22, -4.8, -20, 7.2, sandstoneMat);               // 中门西墙
+  addBlock(3.8, -22, 6.2, -20, 7.2, sandstoneMat);                // 中门东墙
+  // 中门双扇厚木门（中间留经典垂直狙击缝 x ∈ [-1.05, -0.15]！）
+  addBlock(-3.2, -21.8, -1.05, -20.2, 4.4, doorMat, false, 0);
+  addBlock(-0.15, -21.8, 2.1, -20.2, 4.4, doorMat, false, 0);
+  const midDoorTop = new THREE.Mesh(new THREE.BoxGeometry(9.2, 2.4, 2.0), sandstoneMat);
+  midDoorTop.position.set(-0.5, 5.6, -21);
+  scene.add(midDoorTop);
 
-  // A 门（A Long Doors，x:30..38 开口）
-  addBlock(22, 9, 30, 11, 5.8, darkWallMat);
-  addBlock(38, 9, 43, 11, 5.8, darkWallMat);
-  const longArch = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 2.2), darkWallMat);
-  longArch.position.set(34, 5.2, 10);
-  scene.add(longArch);
+  // --- 东侧建筑（分隔 Top Mid / A 小道 / A 门小黑屋 / A 大） ---
+  addBlock(14, 2, 22, 28, 8.5, plasterMat);                       // A 小道与 A 门外之间的大楼
+  addBlock(14, -18, 28, 2, 8.5, plasterMat);                      // A 小道东侧与 A 大西侧之间的大楼（Mid看不到A大）
+  // A 门小黑屋封闭墙体与屋顶（入口 z=22, 东出 A 门 x=34, z:10..17）
+  addBlock(22, 7, 35, 9, 6.2, darkWallMat);                       // A 门北墙
+  addBlock(33, 17, 35, 34, 6.2, darkWallMat);                     // A 门南东墙（分隔 A 门外与 A 大坑）
+  const longRoof = new THREE.Mesh(new THREE.BoxGeometry(13, 0.5, 13), darkWallMat);
+  longRoof.position.set(28, 6.0, 14);
+  scene.add(longRoof);
 
-  // ---- 中门（Mid Doors，双扇木门带经典狙击缝） ----
-  addBlock(-14, -25, -5, -23, 5.8, sandstoneMat);
-  addBlock(5, -25, 14, -23, 5.8, sandstoneMat);
-  addBlock(-1.1, -25, 1.1, -23, 4.4, doorMat);
+  // CT 出生点与 A 点高台间的外墙（留 CT 出生点西接 CT 中路 x=6，东接 A 大交叉口 x=30）
+  addBlock(6, -38, 24, -36, 7.5, sandstoneMat);                   // CT 出生点北墙
+  // CT 出生点上方经典 A 小道视觉天桥拱廊
+  const ctBridge = new THREE.Mesh(new THREE.BoxGeometry(10, 1.1, 4.2), sandstoneMat);
+  ctBridge.position.set(19, 5.4, -26.5);
+  scene.add(ctBridge);
 
-  // ---- 经典掩体箱与蓝车 ----
-  addBlock(3, -9, 6, -6, 2.0, crateMat, true);           // 中路 Xbox
-  addBlock(29, -34, 32, -31, 2.1, crateMat, true);       // A 点主箱
-  addBlock(32, -34, 34.5, -32, 1.35, greenBoxMat, true); // A 点矮箱
-  addBlock(39.5, -14, 42.2, -8, 1.55, blueCarMat, true); // A 大蓝车掩体
-  addBlock(26, -8, 29, -4, 1.75, greenBoxMat, true);     // A 大木箱
-  addBlock(-34, -33, -31, -30, 2.1, crateMat, true);     // B 点中心箱
-  addBlock(-28, -37, -25, -34, 1.8, greenBoxMat, true);  // B 点后点箱
-  addBlock(-41.8, -25, -39.2, -21.5, 1.5, blueCarMat, true); // B 点小车位
-  addBlock(-8, -34, -5, -31.5, 1.7, crateMat, true);     // CT 中路掩体箱
-  addBlock(-3, 22, 3, 24, 1.5, crateMat, true);          // T 中路掩体
+  // ==================== 3. Dust2 经典标志掩体（Xbox / A三箱 / 蓝车 / B箱 / B车） ====================
+  addBlock(1.2, -5.8, 4.2, -2.8, 2.0, crateMat, true, 0.8);       // 中路 Xbox（A小道下方标志木箱）
+  addBlock(32, -41, 35.2, -37.8, 2.0, crateMat, true, 3.0);       // A 点双箱/三箱主箱
+  addBlock(35.2, -41, 37.5, -38.8, 1.35, greenBoxMat, true, 3.0); // A 点矮绿箱
+  addBlock(26.5, -45.5, 29.2, -42.8, 1.85, crateMat, true, 3.0);  // A 点忍者/默认箱
+  addBlock(44.5, -5.5, 48.5, 1.5, 1.65, blueCarMat, true, 0);     // A 大标志蓝车 (Blue Car!)
+  addBlock(35.5, -13, 38.5, -10, 1.65, greenBoxMat, true, 0);     // A 大中段木箱
+  addBlock(-38, -33, -34.5, -29.5, 2.05, crateMat, true, 0.4);    // B 点中心双堆箱
+  addBlock(-31.5, -39, -28.5, -36, 1.8, greenBoxMat, true, 0.4);  // B 点大箱 (Big Box)
+  addBlock(-48, -22, -44.2, -16.8, 1.55, blueCarMat, true, 0.4);  // B 点汽车 (B Car!)
+  addBlock(-9, -31, -6, -28.5, 1.75, crateMat, true, 0);          // CT 中路掩体箱
 
-  // ---- Dust2 经典红漆路标涂鸦（直观辨认方向） ----
-  addWallSign('← B', -18, 2.8, 32.15, 0);
-  addWallSign('A →', 18, 2.8, 32.15, 0);
-  addWallSign('A SITE', 34, 3.3, -42.85, 0);
-  addWallSign('B SITE', -33, 3.3, -42.85, 0);
-  addWallSign('A →', 13.85, 2.8, -12, -Math.PI / 2);
-  addWallSign('← B', -13.85, 2.8, -28, Math.PI / 2);
-  addWallSign('A →', 13.85, 2.8, -36, -Math.PI / 2);
+  // 经典 Dust2 墙面红漆涂鸦路标
+  addWallSign('← B', -18, 5.2, 34.15, 0);
+  addWallSign('A →', 8, 5.2, 34.15, 0);
+  addWallSign('GOOSE', 45, 5.6, -48.8, 0, '#991b1b');
+  addWallSign('A SITE', 35, 6.2, -48.8, 0);
+  addWallSign('B SITE', -36, 3.8, -48.8, 0);
+  addWallSign('A →', 13.85, 4.6, -12, -Math.PI / 2);
+  addWallSign('← B', -22.8, 3.4, -27, Math.PI / 2);
+  addWallSign('LONG A', 34, 4.4, 7.1, 0, '#b45309');
 
-  // ---- A / B 下包区 ----
+  // ==================== 4. A / B 下包区（精确对齐 A 点高台 3.0m 与 B 点 0.4m） ====================
   const BOMBSITES = {
-    A: { name: 'A 包点', minX: 25, maxX: 39, minZ: -38, maxZ: -24, center: new THREE.Vector3(32, 0, -31) },
-    B: { name: 'B 包点', minX: -39, maxX: -25, minZ: -38, maxZ: -24, center: new THREE.Vector3(-32, 0, -31) },
+    A: { name: 'A 包点', minX: 28, maxX: 43, minZ: -46, maxZ: -34, y: 3.02 },
+    B: { name: 'B 包点', minX: -44, maxX: -28, minZ: -42, maxZ: -25, y: 0.42 },
   };
   Object.entries(BOMBSITES).forEach(([key, s]) => {
     const pad = new THREE.Mesh(
@@ -687,11 +808,11 @@
       new THREE.MeshBasicMaterial({ map: makeSiteLabelTex(key), transparent: true, opacity: 0.9 })
     );
     pad.rotation.x = -Math.PI / 2;
-    pad.position.set((s.minX + s.maxX) / 2, 0.02, (s.minZ + s.maxZ) / 2);
+    pad.position.set((s.minX + s.maxX) / 2, s.y, (s.minZ + s.maxZ) / 2);
     scene.add(pad);
   });
 
-  // 地上 C4 实体（已安装或掉落地面共用）
+  // 地上 C4 实体
   const worldC4Mesh = new THREE.Group();
   worldC4Mesh.visible = false;
   const wc4Body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.22), new THREE.MeshStandardMaterial({ color: 0x3f4e3a, roughness: 0.7 }));
@@ -701,54 +822,60 @@
   const c4Led = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), c4LedMat);
   c4Led.position.set(0, 0.13, 0);
   worldC4Mesh.add(c4Led);
-  const c4Light = new THREE.PointLight(0xff2222, 0, 5.0);
+  const c4Light = new THREE.PointLight(0xff2222, 0, 5.2);
   c4Light.position.set(0, 0.25, 0);
   worldC4Mesh.add(c4Light);
   scene.add(worldC4Mesh);
 
-  // 地面掉落武器池（击杀敌人后可按 E 捡枪！）
-  const droppedWeapons = []; // { weaponId, mesh, x, z }
+  // 地面掉落武器池
+  const droppedWeapons = [];
   function clearDroppedWeapons() {
-    while (droppedWeapons.length > 0) {
-      const d = droppedWeapons.pop();
-      scene.remove(d.mesh);
-    }
+    while (droppedWeapons.length > 0) scene.remove(droppedWeapons.pop().mesh);
   }
   function dropWeaponOnGround(weaponId, x, z) {
     const w = CS_WEAPONS[weaponId];
     if (!w || w.slot !== 1) return;
+    const fy = getFloorY(x, z);
     const g = new THREE.Group();
-    g.position.set(x, 0.08, z);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.72), new THREE.MeshStandardMaterial({ color: w.isSniper ? 0x3b4f3a : 0x263040, roughness: 0.45, metalness: 0.65 }));
-    g.add(bar);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.42, 20), new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.7 }));
+    g.position.set(x, fy + 0.10, z);
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.72), new THREE.MeshStandardMaterial({ color: w.isSniper ? 0x3b4f3a : 0x263040, roughness: 0.45, metalness: 0.65 })));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.42, 20), new THREE.MeshBasicMaterial({ color: 0xe8b341, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = -0.05;
+    ring.position.y = -0.06;
     g.add(ring);
     scene.add(g);
     droppedWeapons.push({ weaponId, mesh: g, x, z });
   }
 
-  // ==================== Dust2 区域名 & 碰撞 ====================
+  // ==================== Dust2 经典报点名 & 碰撞解析 ====================
   function getCalloutName(x, z) {
-    if (z > 31) return 'T 出生点';
-    if (z < -30 && x > -16 && x < 16) return 'CT 出生点';
-    if (x >= 22 && z <= -20) return 'A 包点';
-    if (x <= -22 && z <= -20) return 'B 包点';
-    if (x >= 22 && z > -20 && z <= 10) return 'A 大道';
-    if (x >= 22 && z > 10) return 'A 门外';
-    if (x <= -22 && z > -20) return 'B 隧道';
-    if (x >= 12 && x < 22 && z <= -8 && z > -29) return 'A 小道';
-    if (x >= -22 && x < -12 && z >= -1 && z <= 9) return 'B 暗道';
-    if (z <= -22) return 'CT 中路';
-    return '中路 Mid';
+    if (z >= 34 && x >= -24 && x <= 14) return 'T 出生点 (T Spawn)';
+    if (x >= -7 && x <= 1 && z >= 22 && z < 34) return '中路狙台 (Suicide)';
+    if (x >= 24 && z <= -32) return x >= 41 ? 'A 点鹅位 (Goose)' : 'A 包点 (A Site)';
+    if (x >= 32 && z > -32 && z <= -18) return 'A 斜坡 (A Ramp)';
+    if (x >= 38 && z >= 12) return 'A 大坑 (A Pit)';
+    if (x >= 33 && z > -18 && z < 12) return 'A 大道 (Long A)';
+    if (x >= 22 && x < 34 && z >= 8 && z <= 22) return 'A 门小黑屋 (Long Doors)';
+    if (x >= 12 && x < 34 && z > 22) return 'A 门外 (Outside Long)';
+    if (x >= 6 && x < 26 && z <= -16 && z >= -26) return 'A 小道 (Short A)';
+    if (x >= 6 && x <= 14 && z > -16 && z <= 6) return 'A 小道直廊 (Catwalk)';
+    if (x >= 6 && x <= 30 && z < -26 && z >= -37) return 'CT 出生点 (CT Spawn)';
+    if (x < 6 && x > -24 && z <= -21) return 'CT 中路 (CT Mid)';
+    if (x <= -38 && z <= -36) return 'B 点后高台 (Back Plat)';
+    if (x <= -24 && z <= -16) return 'B 包点 (B Site)';
+    if (x < -14 && x > -30 && z >= -10 && z <= -2) return 'B 暗道 (Lower Tunnels)';
+    if (x <= -30 && z > -16 && z <= 20) return 'B 二层隧道 (Upper Tunnels)';
+    if (x <= -24 && z > 20) return 'B 隧道外 (Outside Tunnels)';
+    if (z >= 6 && z <= 22) return '中路上段 (Top Mid)';
+    return '中路 (Middle)';
   }
 
-  function resolveHorizontalCollision(pos, radius) {
-    pos.x = THREE.MathUtils.clamp(pos.x, -43 + radius, 43 - radius);
-    pos.z = THREE.MathUtils.clamp(pos.z, -43 + radius, 43 - radius);
+  function resolveHorizontalCollision(pos, radius, feetY = 0) {
+    pos.x = THREE.MathUtils.clamp(pos.x, -49 + radius, 49 - radius);
+    pos.z = THREE.MathUtils.clamp(pos.z, -49 + radius, 49 - radius);
     for (let pass = 0; pass < 2; pass++) {
       for (const b of wallColliders) {
+        if (feetY >= b.maxY - 0.15) continue; // 可以站上矮箱子
         const cx = Math.max(b.minX, Math.min(pos.x, b.maxX));
         const cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
         const dx = pos.x - cx;
@@ -783,30 +910,34 @@
     return null;
   }
 
-  // ==================== Dust2 导航路点图 ====================
+  // ==================== 1:1 Dust2 全路点导航图 ====================
   const WAYPOINTS = [
-    { id: 't_spawn',   x: 0,   z: 37,  links: ['t_mid', 't_long', 't_btun'] },
-    { id: 't_mid',     x: 0,   z: 27,  links: ['t_spawn', 'mid_low', 't_long', 't_btun'] },
-    { id: 't_long',    x: 34,  z: 36,  links: ['t_spawn', 't_mid', 'long_door'] },
-    { id: 'long_door', x: 34,  z: 10,  links: ['t_long', 'a_long'] },
-    { id: 'a_long',    x: 34,  z: -6,  links: ['long_door', 'a_site'] },
-    { id: 'a_site',    x: 35,  z: -26, links: ['a_long', 'a_plant', 'a_short', 'ct_ramp'] },
-    { id: 'a_plant',   x: 35,  z: -35, links: ['a_site', 'ct_ramp'] },
-    { id: 'mid_low',   x: -3,  z: 4,   links: ['t_mid', 'lower_tun', 'mid_top'] },
-    { id: 'mid_top',   x: -3,  z: -14, links: ['mid_low', 'a_short_e', 'mid_door'] },
-    { id: 'a_short_e', x: 16,  z: -12, links: ['mid_top', 'a_short'] },
-    { id: 'a_short',   x: 18,  z: -24, links: ['a_short_e', 'a_site'] },
-    { id: 'mid_door',  x: -3,  z: -24, links: ['mid_top', 'ct_mid'] },
-    { id: 'ct_mid',    x: -12, z: -27, links: ['mid_door', 'ct_spawn', 'b_door'] },
-    { id: 'ct_spawn',  x: 0,   z: -37, links: ['ct_mid', 'ct_ramp'] },
-    { id: 'ct_ramp',   x: 20,  z: -36, links: ['ct_spawn', 'a_site', 'a_plant'] },
-    { id: 't_btun',    x: -33, z: 36,  links: ['t_spawn', 't_mid', 'b_tun_s'] },
-    { id: 'b_tun_s',   x: -33, z: 4,   links: ['t_btun', 'lower_tun', 'b_tun_n'] },
-    { id: 'lower_tun', x: -18, z: 4,   links: ['b_tun_s', 'mid_low'] },
-    { id: 'b_tun_n',   x: -33, z: -18, links: ['b_tun_s', 'b_site'] },
-    { id: 'b_site',    x: -35, z: -26, links: ['b_tun_n', 'b_plant', 'b_door'] },
-    { id: 'b_plant',   x: -36, z: -35, links: ['b_site', 'b_door'] },
-    { id: 'b_door',    x: -22, z: -27, links: ['b_site', 'b_plant', 'ct_mid'] },
+    { id: 't_spawn',   x: -4,  z: 40,  links: ['suicide', 'out_btun', 'out_long'] },
+    { id: 'suicide',   x: -3,  z: 27,  links: ['t_spawn', 'top_mid'] },
+    { id: 'top_mid',   x: -3,  z: 14,  links: ['suicide', 'mid_center', 'cat_ramp'] },
+    { id: 'mid_center',x: -4,  z: -6,  links: ['top_mid', 'lower_tun', 'mid_door_l', 'mid_door_r'] },
+    { id: 'mid_door_l',x: -4,  z: -21, links: ['mid_center', 'ct_mid'] },
+    { id: 'mid_door_r',x: 2.9, z: -21, links: ['mid_center', 'ct_mid'] },
+    { id: 'ct_mid',    x: -8,  z: -28, links: ['mid_door_l', 'mid_door_r', 'ct_spawn', 'b_doors'] },
+    { id: 'ct_spawn',  x: 16,  z: -31, links: ['ct_mid', 'a_cross'] },
+    { id: 'a_cross',   x: 36,  z: -26, links: ['ct_spawn', 'a_long', 'a_ramp'] },
+    { id: 'a_ramp',    x: 41,  z: -28, links: ['a_cross', 'a_site', 'a_plant'] },
+    { id: 'a_site',    x: 34,  z: -36, links: ['a_ramp', 'a_plant', 'short_a'] },
+    { id: 'a_plant',   x: 39,  z: -42, links: ['a_site', 'a_ramp'] },
+    { id: 'cat_ramp',  x: 10,  z: 6,   links: ['top_mid', 'catwalk'] },
+    { id: 'catwalk',   x: 10,  z: -12, links: ['cat_ramp', 'short_a'] },
+    { id: 'short_a',   x: 22,  z: -22, links: ['catwalk', 'a_site'] },
+    { id: 'out_long',  x: 24,  z: 32,  links: ['t_spawn', 'long_room'] },
+    { id: 'long_room', x: 28,  z: 14,  links: ['out_long', 'long_door'] },
+    { id: 'long_door', x: 37,  z: 13,  links: ['long_room', 'a_long'] },
+    { id: 'a_long',    x: 41,  z: -4,  links: ['long_door', 'a_cross'] },
+    { id: 'out_btun',  x: -36, z: 36,  links: ['t_spawn', 'up_btun'] },
+    { id: 'up_btun',   x: -39, z: 6,   links: ['out_btun', 'lower_tun', 'b_exit'] },
+    { id: 'lower_tun', x: -22, z: -6,  links: ['up_btun', 'mid_center'] },
+    { id: 'b_exit',    x: -40, z: -13, links: ['up_btun', 'b_site'] },
+    { id: 'b_site',    x: -38, z: -26, links: ['b_exit', 'b_plant', 'b_doors'] },
+    { id: 'b_plant',   x: -36, z: -36, links: ['b_site', 'b_doors'] },
+    { id: 'b_doors',   x: -24, z: -21, links: ['b_site', 'b_plant', 'ct_mid'] },
   ];
   const wpMap = Object.create(null);
   WAYPOINTS.forEach((w) => { wpMap[w.id] = w; });
@@ -836,7 +967,7 @@
     return [goalId];
   }
 
-  // ==================== 第一人称多枪械 3D 模型（AK/M4/微冲/手枪/AWP/蝴蝶刀/C4） ====================
+  // ==================== 第一人称多枪械 3D 模型 ====================
   const gunPivot = new THREE.Group();
   const gunRestPos = new THREE.Vector3(0.26, -0.25, -0.47);
   gunPivot.position.copy(gunRestPos);
@@ -848,135 +979,88 @@
   const mGlow = new THREE.MeshBasicMaterial({ color: 0x00ff9d });
   const mBlade = new THREE.MeshStandardMaterial({ color: 0xe2edf7, roughness: 0.16, metalness: 0.94 });
 
-  // 1. AK-47 专属模型（经典木护木 + 弯弹匣）
   const akModel = new THREE.Group();
   akModel.add(new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.088, 0.44), mDark));
   const akHand = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.068, 0.25), mWood);
-  akHand.position.set(0, 0.004, -0.31);
-  akModel.add(akHand);
+  akHand.position.set(0, 0.004, -0.31); akModel.add(akHand);
   const akBar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.30, 10), mDark);
-  akBar.rotation.x = Math.PI / 2;
-  akBar.position.set(0, 0.014, -0.54);
-  akModel.add(akBar);
+  akBar.rotation.x = Math.PI / 2; akBar.position.set(0, 0.014, -0.54); akModel.add(akBar);
   const akMag = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.19, 0.08), mWood);
-  akMag.position.set(0, -0.12, -0.08);
-  akMag.rotation.x = 0.34;
-  akModel.add(akMag);
+  akMag.position.set(0, -0.12, -0.08); akMag.rotation.x = 0.34; akModel.add(akMag);
   gunPivot.add(akModel);
 
-  // 2. M4 / Galil / FAMAS 战术步枪模型（带可开关消音器）
   const m4Model = new THREE.Group();
   m4Model.add(new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.09, 0.44), mDark));
   const m4Rail = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.022, 0.42), mSteel);
-  m4Rail.position.set(0, 0.054, -0.06);
-  m4Model.add(m4Rail);
+  m4Rail.position.set(0, 0.054, -0.06); m4Model.add(m4Rail);
   const m4Hand = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.068, 0.26), mSteel);
-  m4Hand.position.set(0, 0.005, -0.32);
-  m4Model.add(m4Hand);
+  m4Hand.position.set(0, 0.005, -0.32); m4Model.add(m4Hand);
   const m4Bar = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.014, 0.26, 10), mDark);
-  m4Bar.rotation.x = Math.PI / 2;
-  m4Bar.position.set(0, 0.015, -0.52);
-  m4Model.add(m4Bar);
+  m4Bar.rotation.x = Math.PI / 2; m4Bar.position.set(0, 0.015, -0.52); m4Model.add(m4Bar);
   const m4Suppressor = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.24, 12), mDark);
-  m4Suppressor.rotation.x = Math.PI / 2;
-  m4Suppressor.position.set(0, 0.015, -0.72);
-  m4Model.add(m4Suppressor);
+  m4Suppressor.rotation.x = Math.PI / 2; m4Suppressor.position.set(0, 0.015, -0.72); m4Model.add(m4Suppressor);
   const m4Mag = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.16, 0.08), mSteel);
-  m4Mag.position.set(0, -0.11, -0.05);
-  m4Mag.rotation.x = 0.16;
-  m4Model.add(m4Mag);
+  m4Mag.position.set(0, -0.11, -0.05); m4Mag.rotation.x = 0.16; m4Model.add(m4Mag);
   gunPivot.add(m4Model);
 
-  // 3. 微型冲锋枪模型（MAC-10 / MP9 / P90）
   const smgModel = new THREE.Group();
   smgModel.add(new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.082, 0.32), mSteel));
   const smgBar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 10), mDark);
-  smgBar.rotation.x = Math.PI / 2;
-  smgBar.position.set(0, 0.01, -0.22);
-  smgModel.add(smgBar);
+  smgBar.rotation.x = Math.PI / 2; smgBar.position.set(0, 0.01, -0.22); smgModel.add(smgBar);
   const smgMag = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.18, 0.05), mDark);
-  smgMag.position.set(0, -0.11, 0.02);
-  smgModel.add(smgMag);
+  smgMag.position.set(0, -0.11, 0.02); smgModel.add(smgMag);
   gunPivot.add(smgModel);
 
-  // 4. 手枪模型（带可开关消音器，USP-S 显示消音管）
   const pistolModel = new THREE.Group();
   pistolModel.add(new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.052, 0.25), mSteel));
   const psGrip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.11, 0.06), mDark);
-  psGrip.position.set(0, -0.07, 0.075);
-  psGrip.rotation.x = -0.22;
-  pistolModel.add(psGrip);
+  psGrip.position.set(0, -0.07, 0.075); psGrip.rotation.x = -0.22; pistolModel.add(psGrip);
   const pistolSuppressor = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.18, 10), mDark);
-  pistolSuppressor.rotation.x = Math.PI / 2;
-  pistolSuppressor.position.set(0, 0.01, -0.21);
-  pistolModel.add(pistolSuppressor);
+  pistolSuppressor.rotation.x = Math.PI / 2; pistolSuppressor.position.set(0, 0.01, -0.21); pistolModel.add(pistolSuppressor);
   gunPivot.add(pistolModel);
 
-  // 5. 狙击枪模型（AWP / SSG 08）
   const awpModel = new THREE.Group();
   const awpStockMat = new THREE.MeshStandardMaterial({ color: 0x3b4f3a, roughness: 0.55 });
   awpModel.add(new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.10, 0.54), awpStockMat));
   const awpBar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.62, 12), mDark);
-  awpBar.rotation.x = Math.PI / 2;
-  awpBar.position.set(0, 0.02, -0.58);
-  awpModel.add(awpBar);
+  awpBar.rotation.x = Math.PI / 2; awpBar.position.set(0, 0.02, -0.58); awpModel.add(awpBar);
   const awpScope = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.34, 14), mDark);
-  awpScope.rotation.x = Math.PI / 2;
-  awpScope.position.set(0, 0.10, -0.02);
-  awpModel.add(awpScope);
+  awpScope.rotation.x = Math.PI / 2; awpScope.position.set(0, 0.10, -0.02); awpModel.add(awpScope);
   const awpBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 8), mBlade);
-  awpBolt.rotation.z = Math.PI / 2;
-  awpBolt.position.set(0.06, 0.025, 0.12);
-  awpModel.add(awpBolt);
+  awpBolt.rotation.z = Math.PI / 2; awpBolt.position.set(0.06, 0.025, 0.12); awpModel.add(awpBolt);
   gunPivot.add(awpModel);
 
-  // 6. 蝴蝶刀模型（3 段铰链）
   const butterflyModel = new THREE.Group();
   butterflyModel.position.set(-0.04, -0.02, 0.06);
-  const bfSpinRoot = new THREE.Group();
-  butterflyModel.add(bfSpinRoot);
-  const bfBladePivot = new THREE.Group();
-  bfSpinRoot.add(bfBladePivot);
+  const bfSpinRoot = new THREE.Group(); butterflyModel.add(bfSpinRoot);
+  const bfBladePivot = new THREE.Group(); bfSpinRoot.add(bfBladePivot);
   const bfBlade = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.032, 0.24), mBlade);
-  bfBlade.position.set(0, 0.004, -0.12);
-  bfBladePivot.add(bfBlade);
+  bfBlade.position.set(0, 0.004, -0.12); bfBladePivot.add(bfBlade);
   const bfEdge = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.005, 0.24), mGlow);
-  bfEdge.position.set(0, -0.012, -0.12);
-  bfBladePivot.add(bfEdge);
-  const bfSafeHandle = new THREE.Group();
-  bfSafeHandle.position.set(0.014, 0.012, 0);
-  const sb = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.022, 0.23), mDark);
-  sb.position.set(0, 0, 0.115);
-  bfSafeHandle.add(sb);
+  bfEdge.position.set(0, -0.012, -0.12); bfBladePivot.add(bfEdge);
+  const bfSafeHandle = new THREE.Group(); bfSafeHandle.position.set(0.014, 0.012, 0);
+  const sb = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.022, 0.23), mDark); sb.position.set(0, 0, 0.115); bfSafeHandle.add(sb);
   bfSpinRoot.add(bfSafeHandle);
-  const bfBiteHandle = new THREE.Group();
-  bfBiteHandle.position.set(-0.014, -0.012, 0);
-  const bb = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.022, 0.23), mSteel);
-  bb.position.set(0, 0, 0.115);
-  bfBiteHandle.add(bb);
+  const bfBiteHandle = new THREE.Group(); bfBiteHandle.position.set(-0.014, -0.012, 0);
+  const bb = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.022, 0.23), mSteel); bb.position.set(0, 0, 0.115); bfBiteHandle.add(bb);
   bfSpinRoot.add(bfBiteHandle);
   gunPivot.add(butterflyModel);
 
-  // 7. 手持 C4 炸弹模型
   const c4ViewModel = new THREE.Group();
   c4ViewModel.position.set(-0.08, -0.04, 0.04);
   c4ViewModel.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.08), new THREE.MeshStandardMaterial({ color: 0x3f4e3a, roughness: 0.7 })));
   const c4Screen = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.045), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-  c4Screen.position.set(0, 0.025, 0.042);
-  c4ViewModel.add(c4Screen);
+  c4Screen.position.set(0, 0.025, 0.042); c4ViewModel.add(c4Screen);
   gunPivot.add(c4ViewModel);
 
-  // 枪口火光
   const muzzleAnchor = new THREE.Object3D();
   muzzleAnchor.position.set(0, 0.015, -0.68);
   gunPivot.add(muzzleAnchor);
   const muzzleFlash = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), new THREE.MeshBasicMaterial({ color: 0xffe082, transparent: true, opacity: 0.95 }));
-  muzzleFlash.visible = false;
-  muzzleAnchor.add(muzzleFlash);
-  const muzzleLight = new THREE.PointLight(0xffb74d, 0, 5.5);
-  muzzleAnchor.add(muzzleLight);
+  muzzleFlash.visible = false; muzzleAnchor.add(muzzleFlash);
+  const muzzleLight = new THREE.PointLight(0xffb74d, 0, 5.5); muzzleAnchor.add(muzzleLight);
 
-  // ==================== 自定义两位人物 3D 贴图（无缝去白边 + 三好学生荣誉证书） ====================
+  // ==================== 自定义两位人物 3D 贴图 ====================
   const face1Canvas = document.createElement('canvas');
   face1Canvas.width = 512; face1Canvas.height = 512;
   const f1Ctx = face1Canvas.getContext('2d');
@@ -1091,7 +1175,7 @@
   const jersey2Tex = makeJersey2Tex();
   const certTex = makeCertTex();
 
-  // ==================== 5 名人机敌人实体与智能战术 AI ====================
+  // ==================== 5 名人机敌人实体 ====================
   const bots = [];
   const tracers = [];
   const particles = [];
@@ -1113,10 +1197,7 @@
 
   function pickBotWeapon(profile, enemySide, idx) {
     if (state.roundNum === 1) return enemySide === 'CT' ? 'usps' : 'glock';
-    if (profile.money >= 5400 && idx === 3) {
-      profile.money -= 4750;
-      return 'awp'; // 中门狙圣够钱起 AWP！
-    }
+    if (profile.money >= 5400 && idx === 3) { profile.money -= 4750; return 'awp'; }
     if (profile.money >= 3400) {
       const wep = enemySide === 'CT' ? (idx % 2 === 0 ? 'm4a4' : 'm4a1s') : 'ak47';
       profile.money -= CS_WEAPONS[wep].price;
@@ -1134,20 +1215,21 @@
     disposeBots();
     const enemySide = state.playerSide === 'T' ? 'CT' : 'T';
 
+    // 1:1 Dust2 经典防守站位（2A + 1中门/小道 + 2B）与 T 进攻点位
     const ctAssignments = [
-      { x: 34,  z: -35, goal: 'a_site' },
-      { x: 26,  z: -26, goal: 'a_short' },
-      { x: -4,  z: -32, goal: 'ct_mid' },
-      { x: -34, z: -34, goal: 'b_site' },
-      { x: -26, z: -28, goal: 'b_door' },
+      { x: 39,  z: -42, goal: 'a_site' },   // A 点鹅位/斜坡
+      { x: 26,  z: -34, goal: 'short_a' },  // A 小道守点
+      { x: -6,  z: -28, goal: 'ct_mid' },   // 中门狙位
+      { x: -41, z: -41, goal: 'b_site' },   // B 点后高台
+      { x: -29, z: -26, goal: 'b_doors' },  // B 门/B洞防守
     ];
     const tSiteChoice = Math.random() < 0.5 ? 'A' : 'B';
     const tAssignments = [
-      { x: -6, z: 38, goal: tSiteChoice === 'A' ? 'a_plant' : 'b_plant', carrier: true },
-      { x: -2, z: 39, goal: tSiteChoice === 'A' ? 'a_site' : 'b_site' },
-      { x: 3,  z: 38, goal: tSiteChoice === 'A' ? 'a_long' : 'b_tun_n' },
-      { x: 7,  z: 39, goal: 'mid_top' },
-      { x: -9, z: 39, goal: tSiteChoice === 'A' ? 'a_short' : 'b_door' },
+      { x: -10, z: 42, goal: tSiteChoice === 'A' ? 'a_plant' : 'b_plant', carrier: true },
+      { x: -5,  z: 43, goal: tSiteChoice === 'A' ? 'a_site' : 'b_site' },
+      { x: 0,   z: 42, goal: tSiteChoice === 'A' ? 'a_long' : 'b_exit' },
+      { x: 5,   z: 43, goal: 'mid_center' },
+      { x: -14, z: 43, goal: tSiteChoice === 'A' ? 'short_a' : 'b_doors' },
     ];
     const list = enemySide === 'CT' ? ctAssignments : tAssignments;
 
@@ -1159,7 +1241,7 @@
       if (buyArmor) profile.money = Math.max(0, profile.money - (profile.money >= 1000 ? 1000 : 650));
 
       const root = new THREE.Group();
-      root.position.set(cfg.x, 0, cfg.z);
+      root.position.set(cfg.x, getFloorY(cfg.x, cfg.z), cfg.z);
       const bodyPivot = new THREE.Group();
       root.add(bodyPivot);
 
@@ -1177,39 +1259,30 @@
       const reg = (m, zone) => { m.castShadow = true; m.userData.hitbox = zone; hitMeshes.push(m); return m; };
 
       const head = reg(new THREE.Mesh(geoHeadBox, [skinMat, skinMat, hairMat, skinMat, faceMat, hairMat]), 'head');
-      head.position.set(0, 1.62, 0);
-      bodyPivot.add(head);
+      head.position.set(0, 1.62, 0); bodyPivot.add(head);
 
       const torso = reg(new THREE.Mesh(geoTorso, torsoMat), 'body');
-      torso.scale.set(1.12, 1, 0.68);
-      torso.position.set(0, 1.14, 0);
-      torso.rotation.y = Math.PI;
+      torso.scale.set(1.12, 1, 0.68); torso.position.set(0, 1.14, 0); torso.rotation.y = Math.PI;
       bodyPivot.add(torso);
 
-      // 三好学生外观胸前荣誉证书
       if (isSkin2) {
         const cMat = new THREE.MeshStandardMaterial({ map: certTex, roughness: 0.55 });
         mats.push(cMat);
         const cert = reg(new THREE.Mesh(geoCert, cMat), 'body');
-        cert.position.set(0, 1.17, 0.21);
-        bodyPivot.add(cert);
+        cert.position.set(0, 1.17, 0.21); bodyPivot.add(cert);
       }
 
       [-0.28, 0.28].forEach((ax) => {
         const arm = reg(new THREE.Mesh(geoLimb, armMat), 'body');
-        arm.position.set(ax, 1.16, 0.08);
-        arm.rotation.x = -0.55;
-        bodyPivot.add(arm);
+        arm.position.set(ax, 1.16, 0.08); arm.rotation.x = -0.55; bodyPivot.add(arm);
       });
 
       const bGun = new THREE.Mesh(geoBotGun, gunMat);
-      bGun.position.set(0.18, 1.18, 0.36);
-      bodyPivot.add(bGun);
+      bGun.position.set(0.18, 1.18, 0.36); bodyPivot.add(bGun);
 
       [-0.12, 0.12].forEach((lx) => {
         const leg = reg(new THREE.Mesh(geoLeg, pantsMat), 'body');
-        leg.position.set(lx, 0.42, 0);
-        bodyPivot.add(leg);
+        leg.position.set(lx, 0.42, 0); bodyPivot.add(leg);
       });
 
       scene.add(root);
@@ -1230,7 +1303,6 @@
         path: [],
         goalWp: cfg.goal,
         seenPlayer: false,
-        alertPos: null,
         spotTimer: 0,
         fireCooldown: 0.4 + Math.random() * 0.4,
         strafeDir: Math.random() < 0.5 ? -1 : 1,
@@ -1246,26 +1318,23 @@
     });
   }
 
-  // 玩家开火或跑步发出声音时，附近听觉范围内的人机会警觉并转头/靠拢
   function alertBotsBySound(origin, radius) {
     if (state.phase !== 'live') return;
     for (const b of bots) {
       if (!b.alive || b.seenPlayer) continue;
       const d = Math.hypot(b.root.position.x - origin.x, b.root.position.z - origin.z);
       if (d <= radius) {
-        // 如果不是正在忙着拆包/装包，则面向声源或派人探查
         const dx = origin.x - b.root.position.x;
         const dz = origin.z - b.root.position.z;
         b.root.rotation.y = Math.atan2(dx, dz);
         if (!state.bombPlanted && b.path.length === 0 && Math.random() < 0.45) {
-          const wp = nearestWaypoint(origin.x, origin.z);
-          b.path = findPath(nearestWaypoint(b.root.position.x, b.root.position.z), wp);
+          b.path = findPath(nearestWaypoint(b.root.position.x, b.root.position.z), nearestWaypoint(origin.x, origin.z));
         }
       }
     }
   }
 
-  // ==================== 武器切换、换弹、商店、战绩板 ====================
+  // ==================== 武器切换（修复首回合强制刷新模型 & 弹匣显示） ====================
   function getActiveWeapon() {
     const id = state.slots[state.activeSlot] || 'knife';
     return CS_WEAPONS[id] || CS_WEAPONS.knife;
@@ -1276,7 +1345,7 @@
     if (!w) return;
     state.slots[w.slot] = wepId;
     if (w.mag) state.ammo[wepId] = { mag: w.mag, res: w.reserve };
-    if (autoEquip) switchSlot(w.slot);
+    if (autoEquip) switchSlot(w.slot, true);
     updateWeaponHud();
   }
 
@@ -1292,9 +1361,10 @@
     if (scoped) scopeZoom.textContent = lvl === 1 ? '2.5x' : '5.0x';
   }
 
-  function switchSlot(slot) {
-    if (!state.slots[slot] || slot === state.activeSlot) return;
-    state.prevSlot = state.activeSlot;
+  function switchSlot(slot, force = false) {
+    if (!state.slots[slot]) return;
+    if (!force && slot === state.activeSlot) return;
+    if (slot !== state.activeSlot) state.prevSlot = state.activeSlot;
     state.activeSlot = slot;
     setScopeLevel(0);
     state.reloading = false;
@@ -1305,7 +1375,7 @@
     state.sprayCount = 0;
     state.boltAnimTimer = 0;
     state.knifeInspecting = false;
-    state.equipTimer = 0.28;
+    state.equipTimer = force ? 0.12 : 0.28;
 
     const w = getActiveWeapon();
     akModel.visible = Boolean(w.isAK);
@@ -1324,13 +1394,13 @@
     if (w.isMelee) {
       state.knifeFlipTimer = 0.50;
       state.camRoll = -0.022;
-      playButterflyEquipSound();
+      if (!force) playButterflyEquipSound();
     } else if (w.isSniper) {
       muzzleAnchor.position.set(0, 0.02, -0.92);
-      playMetalClick(1280, 0.14);
+      if (!force) playMetalClick(1280, 0.14);
     } else {
       muzzleAnchor.position.set(0, 0.015, w.cat === 'pistol' ? -0.36 : -0.68);
-      playMetalClick(1680, 0.11);
+      if (!force) playMetalClick(1680, 0.11);
     }
     updateWeaponHud();
   }
@@ -1368,7 +1438,7 @@
     if (state.phase === 'freeze') return true;
     if (state.phase === 'live' && state.buyElapsed <= CONFIG.buyWindowSec) {
       const p = camera.position;
-      return state.playerSide === 'T' ? p.z > 28 : p.z < -28;
+      return state.playerSide === 'T' ? p.z > 30 : (p.z < -24 && p.x > 0 && p.x < 32);
     }
     return false;
   }
@@ -1425,7 +1495,7 @@
         const w = CS_WEAPONS[id];
         if (w.side !== 'BOTH' && w.side !== state.playerSide) return;
         const owned = state.slots[slot] === id;
-        el.appendChild(makeItem(w.name + (owned ? ' (已装备)' : ''), w.desc, w.price, owned, () => {
+        el.appendChild(makeItem(w.name + (owned ? ' ✓' : ''), w.desc, w.price, owned, () => {
           addMoney(-w.price);
           giveWeapon(id, true);
           playTone(900, 0.06, 0.14);
@@ -1456,46 +1526,30 @@
 
   function toggleBuyMenu(force) {
     const next = typeof force === 'boolean' ? force : !state.buyMenuOpen;
-    if (next && !canBuyNow()) {
-      showToast('已超过购买时间或离开出生点');
-      return;
-    }
+    if (next && !canBuyNow()) { showToast('已超过购买时间或离开出生点'); return; }
     state.buyMenuOpen = next;
     buyMenu.classList.toggle('hidden', !next);
     if (next) {
       renderBuyMenu();
       if (document.pointerLockElement) document.exitPointerLock();
-    } else {
-      requestLock();
-    }
+    } else requestLock();
   }
 
-  // ==================== 回合初始化、结算、经济与 C4 逻辑 ====================
+  // ==================== 回合初始化、结算与 C4 ====================
   function startRound(resetMatch = false) {
     clearDroppedWeapons();
     if (resetMatch) {
-      state.scoreT = 0;
-      state.scoreCT = 0;
-      state.roundNum = 1;
-      state.lossStreakT = 0;
-      state.lossStreakCT = 0;
-      state.money = 800;
-      state.armor = 0;
-      state.helmet = false;
-      state.defuseKit = false;
-      state.playerKills = 0;
-      state.playerDeaths = 0;
-      state.playerHeadshots = 0;
+      state.scoreT = 0; state.scoreCT = 0; state.roundNum = 1;
+      state.lossStreakT = 0; state.lossStreakCT = 0;
+      state.money = 800; state.armor = 0; state.helmet = false; state.defuseKit = false;
+      state.playerKills = 0; state.playerDeaths = 0; state.playerHeadshots = 0;
       botProfiles.forEach((p) => { p.kills = 0; p.deaths = 0; p.hs = 0; p.money = 800; });
       state.slots = { 1: null, 2: null, 3: 'knife', 4: state.playerSide === 'T' ? 'c4' : null };
       state.ammo = {};
       giveWeapon(state.playerSide === 'T' ? 'glock' : 'usps', true);
     } else {
       if (!state.alive) {
-        state.slots[1] = null;
-        state.armor = 0;
-        state.helmet = false;
-        state.defuseKit = false;
+        state.slots[1] = null; state.armor = 0; state.helmet = false; state.defuseKit = false;
         giveWeapon(state.playerSide === 'T' ? 'glock' : 'usps', true);
       } else {
         [1, 2].forEach((s) => {
@@ -1516,33 +1570,37 @@
     state.bombDropped = false;
     state.bombSite = null;
     state.bombTimer = CONFIG.c4TimerSec;
-    state.planting = false;
-    state.plantProgress = 0;
-    state.plantBeepStep = 0;
-    state.defusing = false;
-    state.defuseProgress = 0;
+    state.planting = false; state.plantProgress = 0; state.plantBeepStep = 0;
+    state.defusing = false; state.defuseProgress = 0;
     state.botDefusing = null;
     state.reloading = false;
-    state.playerFeetY = 0;
-    state.velY = 0;
-    state.grounded = true;
+    state.velY = 0; state.grounded = true;
     setScopeLevel(0);
     worldC4Mesh.visible = false;
     roundBanner.classList.remove('show');
     elTimerBox.classList.remove('planted');
 
+    const isCT = state.playerSide === 'CT';
+    cs2VitalsCard.classList.toggle('ct-theme', isCT);
+    cs2AmmoCard.classList.toggle('ct-theme', isCT);
+
+    // 1:1 Dust2 出生点坐标与朝向（T 家正对 Suicide/中门，CT 家正对 CT中路/A点）
     if (state.playerSide === 'T') {
-      camera.position.set(0, CONFIG.standEye, 38);
+      const fy = getFloorY(-3, 41);
+      state.playerFeetY = fy;
+      camera.position.set(-3, fy + CONFIG.standEye, 41);
       state.yaw = 0;
     } else {
-      camera.position.set(0, CONFIG.standEye, -37);
-      state.yaw = Math.PI;
+      const fy = getFloorY(16, -31);
+      state.playerFeetY = fy;
+      camera.position.set(16, fy + CONFIG.standEye, -31);
+      state.yaw = Math.PI * 0.5;
     }
     state.pitch = 0;
     state.velocity.set(0, 0, 0);
 
     spawnBots();
-    switchSlot(state.slots[1] ? 1 : 2);
+    switchSlot(state.slots[1] ? 1 : 2, true);
     updateAllHud();
   }
 
@@ -1581,7 +1639,9 @@
     rbTitle.textContent = matchOver
       ? (winnerSide === state.playerSide ? '🏆 1v5 整场胜利！' : '整场战败')
       : `${winnerSide} 阵营获胜`;
-    rbTitle.style.color = winnerSide === 'T' ? '#f59e0b' : '#38bdf8';
+    const color = winnerSide === 'T' ? '#e8b341' : '#65b2ff';
+    rbTitle.style.color = color;
+    rbAccent.style.background = color;
     rbSub.textContent = `${reason} · 本回合经济 +$${pReward.toLocaleString()}`;
     roundBanner.classList.add('show');
     playTone(winnerSide === state.playerSide ? 880 : 320, 0.35, 0.25, 'triangle');
@@ -1591,13 +1651,14 @@
   }
 
   function plantC4At(pos, siteKey, isPlayer) {
+    const fy = getFloorY(pos.x, pos.z);
     state.bombPlanted = true;
     state.bombDropped = false;
     state.bombSite = siteKey;
-    state.bombPos.set(pos.x, 0, pos.z);
+    state.bombPos.set(pos.x, fy, pos.z);
     state.bombTimer = CONFIG.c4TimerSec;
     state.bombBeepTimer = 0;
-    worldC4Mesh.position.set(pos.x, 0, pos.z);
+    worldC4Mesh.position.set(pos.x, fy, pos.z);
     worldC4Mesh.visible = true;
     elTimerBox.classList.add('planted');
     playTone(1320, 0.14, 0.24, 'square');
@@ -1606,7 +1667,7 @@
       state.hasC4 = false;
       state.slots[4] = null;
       addMoney(300);
-      switchSlot(state.slots[1] ? 1 : 2);
+      switchSlot(state.slots[1] ? 1 : 2, true);
       showToast(`C4 已安装在 ${siteKey} 包点！+$300`);
     } else {
       showToast(`⚠️ 敌人已在 ${siteKey} 包点安装 C4！快去拆弹！`);
@@ -1619,18 +1680,26 @@
         b.path = findPath(nearestWaypoint(b.root.position.x, b.root.position.z), goalWp);
       }
     });
+    updateVitalsHud();
     updateWeaponHud();
   }
 
-  // ==================== HUD 更新 ====================
+  // ==================== CS2 HUD 更新（顶部头像格 + 血条 + 醒目弹匣子弹条！） ====================
   function updateVitalsHud() {
     hudMoney.textContent = `$${state.money.toLocaleString()}`;
-    hudHp.textContent = Math.max(0, Math.ceil(state.hp));
-    hudHp.style.color = state.hp <= 25 ? '#ff4655' : '#eef2f7';
-    hudArmor.textContent = Math.max(0, Math.ceil(state.armor));
+    const hpVal = Math.max(0, Math.ceil(state.hp));
+    const arVal = Math.max(0, Math.ceil(state.armor));
+    hudHp.textContent = hpVal;
+    hudHp.classList.toggle('low', hpVal <= 25);
+    hudHpBar.style.width = `${hpVal}%`;
+    hudHpBar.classList.toggle('low', hpVal <= 25);
+
+    hudArmor.textContent = arVal;
+    hudArmorBar.style.width = `${arVal}%`;
     hudArmorIcon.textContent = state.helmet ? '⛑' : '🛡';
-    hudKit.style.display = state.defuseKit ? 'flex' : 'none';
-    hudBuyHint.style.display = canBuyNow() ? 'inline' : 'none';
+    hudKit.style.display = state.defuseKit ? 'inline-block' : 'none';
+    hudC4Badge.style.display = state.hasC4 ? 'inline-block' : 'none';
+    hudBuyHint.style.display = canBuyNow() ? 'inline-block' : 'none';
   }
 
   function updateWeaponHud() {
@@ -1638,37 +1707,70 @@
     slot1Name.textContent = state.slots[1] ? CS_WEAPONS[state.slots[1]].name : '无主武器';
     slot2Name.textContent = state.slots[2] ? CS_WEAPONS[state.slots[2]].name : '无副武器';
     slot4El.style.display = state.slots[4] ? 'flex' : 'none';
-    weaponSlotsEl.querySelectorAll('.w-slot').forEach((el) => {
+    weaponSlotsEl.querySelectorAll('.cs2-slot').forEach((el) => {
       el.classList.toggle('active', Number(el.dataset.slot) === state.activeSlot);
     });
+
     hudWeaponName.textContent = w.name;
     if (w.mag && state.ammo[w.id]) {
-      hudMag.textContent = state.ammo[w.id].mag;
-      hudRes.textContent = `/ ${state.ammo[w.id].res}`;
+      const curMag = state.ammo[w.id].mag;
+      const maxMag = w.mag;
+      const curRes = state.ammo[w.id].res;
+      const isLow = curMag <= Math.max(2, Math.floor(maxMag * 0.25));
+
+      hudMag.textContent = curMag;
+      hudMag.classList.toggle('low', isLow);
+      hudRes.textContent = curRes;
+      hudReloadWarn.classList.toggle('show', curMag === 0 || (isLow && curRes > 0));
+      hudReloadWarn.textContent = curMag === 0 ? '弹匣已空 · 按 R 换弹' : '弹药偏低 · 按 R 换弹';
+
+      // 渲染可视化弹匣子弹条（超过 30 发按比例缩放，最多渲染 30 格保持清晰）
+      const pipCount = Math.min(maxMag, 30);
+      const filledPips = Math.ceil((curMag / maxMag) * pipCount);
+      let html = '';
+      for (let i = 0; i < pipCount; i++) {
+        const spent = i >= filledPips;
+        const cls = spent ? 'ammo-pip spent' : (isLow ? 'ammo-pip low-warn' : 'ammo-pip');
+        html += `<span class="${cls}"></span>`;
+      }
+      hudAmmoPips.innerHTML = html;
     } else {
-      hudMag.textContent = w.isC4 ? 'C4' : '—';
-      hudRes.textContent = w.isC4 ? '长按 E 安装' : (w.isMelee ? 'F 转刀' : '');
+      hudMag.textContent = w.isC4 ? 'C4' : '∞';
+      hudMag.classList.remove('low');
+      hudRes.textContent = w.isC4 ? '长按 E 安装' : 'MELEE';
+      hudAmmoPips.innerHTML = '<span class="ammo-pip"></span>';
+      hudReloadWarn.classList.remove('show');
     }
   }
 
   function updateTopHud() {
     elScoreT.textContent = state.scoreT;
     elScoreCT.textContent = state.scoreCT;
-    const aliveBots = bots.filter((b) => b.alive).length;
-    elAliveT.textContent = state.playerSide === 'T' ? (state.alive ? 1 : 0) : aliveBots;
-    elAliveCT.textContent = state.playerSide === 'CT' ? (state.alive ? 1 : 0) : aliveBots;
+
+    // 渲染 CS2 顶部双方存活方块
+    const renderPips = (el, side) => {
+      const units = [];
+      if (state.playerSide === side) {
+        units.push({ alive: state.alive, tag: '你' });
+      } else {
+        bots.forEach((b, i) => units.push({ alive: b.alive, tag: i + 1 }));
+      }
+      el.innerHTML = units.map((u) => `<div class="pip-card ${u.alive ? '' : 'dead'}">${u.alive ? u.tag : '✕'}</div>`).join('');
+    };
+    renderPips(pipsT, 'T');
+    renderPips(pipsCT, 'CT');
 
     if (state.phase === 'freeze') {
-      elRoundPhase.textContent = `购买冻结期 (按 N 跳过) · R${state.roundNum}`;
+      elRoundPhase.textContent = `FREEZE (N跳过) · R${state.roundNum}`;
       elRoundClock.textContent = `0:0${Math.ceil(Math.max(0, state.phaseTimer))}`;
     } else if (state.bombPlanted) {
-      elRoundPhase.textContent = `⚠️ C4 已装 (${state.bombSite}点)`;
+      elRoundPhase.textContent = `C4 PLANTED · ${state.bombSite} SITE`;
       elRoundClock.textContent = `${Math.max(0, state.bombTimer).toFixed(1)}s`;
     } else if (state.phase === 'round_end') {
-      elRoundPhase.textContent = '回合结束';
+      elRoundPhase.textContent = 'ROUND OVER';
       elRoundClock.textContent = `${Math.ceil(Math.max(0, state.phaseTimer))}s`;
     } else {
-      elRoundPhase.textContent = `第 ${state.roundNum} 回合`;
+      elRoundPhase.textContent = `ROUND ${state.roundNum}`;
       const sec = Math.ceil(Math.max(0, state.phaseTimer));
       const m = Math.floor(sec / 60), s = sec % 60;
       elRoundClock.textContent = `${m}:${s < 10 ? '0' : ''}${s}`;
@@ -1705,8 +1807,7 @@
     updateVitalsHud();
 
     if (state.hp <= 0) {
-      state.hp = 0;
-      state.alive = false;
+      state.hp = 0; state.alive = false;
       state.playerDeaths++;
       bot.profile.kills++;
       if (isHead) bot.profile.hs++;
@@ -1751,7 +1852,7 @@
     hitmarkerTimer = setTimeout(() => elHitmarker.classList.remove('show', 'headshot'), isHead ? 200 : 120);
   }
 
-  // ==================== 玩家射击（含空中跳射失准、压枪弹道、消音惊动范围） ====================
+  // ==================== 玩家射击 ====================
   const raycaster = new THREE.Raycaster();
   const shootDir = new THREE.Vector3();
 
@@ -1766,7 +1867,7 @@
       if (state.crouching) moveErr *= 0.45;
       else if (state.walking) moveErr *= 0.55;
     }
-    const airPenalty = state.grounded ? 0 : (w.isLightSniper ? 0.025 : 0.14); // 鸟狙跳狙稍准，其余枪跳射极不准！
+    const airPenalty = state.grounded ? 0 : (w.isLightSniper ? 0.025 : 0.14);
     if (w.isSniper && state.scopeLevel === 0) return moveErr + airPenalty + 0.09;
     const crouchMul = state.crouching ? 0.72 : 1.0;
     return w.spreadBase + moveErr + airPenalty + state.sprayHeat * 0.046 * crouchMul;
@@ -1796,10 +1897,7 @@
       const botMeshes = bots.filter((b) => b.alive).flatMap((b) => b.hitMeshes);
       const hits = raycaster.intersectObjects(botMeshes, false);
       raycaster.far = Infinity;
-      if (hits.length > 0) {
-        const hit = hits[0];
-        applyDamageToBot(hit.object.userData.bot, heavyKnife ? w.heavyDmg : w.dmg, false, w, hit.point);
-      }
+      if (hits.length > 0) applyDamageToBot(hits[0].object.userData.bot, heavyKnife ? w.heavyDmg : w.dmg, false, w, hits[0].point);
       return;
     }
 
@@ -1813,7 +1911,7 @@
     updateWeaponHud();
 
     playGunSound(w, 1.0);
-    alertBotsBySound(camera.position, w.suppressed ? 16 : 42);
+    alertBotsBySound(camera.position, w.suppressed ? 16 : 44);
 
     const spreadRad = getCurrentSpreadRad();
     camera.getWorldDirection(shootDir);
@@ -1826,7 +1924,7 @@
     }
 
     raycaster.set(camera.position, shootDir);
-    raycaster.far = 145;
+    raycaster.far = 160;
 
     const botMeshes = bots.filter((b) => b.alive).flatMap((b) => b.hitMeshes);
     const envHits = raycaster.intersectObjects(bulletEnvMeshes, false);
@@ -1844,7 +1942,6 @@
       state.sprayCount++;
       state.gunKickZ = 0.072 * crouchMul;
       state.gunKickRotX = 0.092 * crouchMul;
-      // 经典 CS2 压枪弹道：前 6 发直上，7~12 发向右摆，13 发后向左摆
       state.recoilPitch = Math.min(state.recoilPitch + w.recoil * crouchMul, 0.09);
       if (state.sprayCount >= 6) {
         const swayDir = state.sprayCount < 13 ? -1 : 1;
@@ -1869,7 +1966,7 @@
       spawnTracer(muzzleWorld, hit.point, isHead || w.isSniper ? 0xffc845 : 0x67e8f9);
       applyDamageToBot(bot, calc.dmg, isHead, w, hit.point);
     } else {
-      const endP = envHits.length > 0 ? envHits[0].point : camera.position.clone().addScaledVector(shootDir, 70);
+      const endP = envHits.length > 0 ? envHits[0].point : camera.position.clone().addScaledVector(shootDir, 80);
       spawnTracer(muzzleWorld, endP, w.isSniper ? 0xffc845 : 0x94a3b8);
       if (envHits.length > 0) spawnParticles(envHits[0].point, 0xd6b588, 5);
     }
@@ -1896,49 +1993,43 @@
       addMoney(wep.killReward || 300);
       addKillFeed('你 (1v5)', state.playerSide, bot.name, bot.side, wep.name, isHead);
 
-      // 掉落敌人主武器（经济局可按 E 捡长枪！）
       dropWeaponOnGround(bot.weaponId, bot.root.position.x, bot.root.position.z);
 
-      // 如果打死了带 C4 的 T 人机，C4 掉落地面并通知其他 T 人机去捡！
       if (bot.hasC4 && !state.bombPlanted) {
         bot.hasC4 = false;
         state.bombDropped = true;
-        state.bombPos.set(bot.root.position.x, 0, bot.root.position.z);
-        worldC4Mesh.position.set(bot.root.position.x, 0, bot.root.position.z);
+        const fy = getFloorY(bot.root.position.x, bot.root.position.z);
+        state.bombPos.set(bot.root.position.x, fy, bot.root.position.z);
+        worldC4Mesh.position.set(bot.root.position.x, fy, bot.root.position.z);
         worldC4Mesh.visible = true;
         c4LedMat.color.setHex(0xf59e0b);
         showToast('📦 敌方带包者阵亡，C4 已掉落地面！');
         const nextCarrier = bots.find((b) => b.alive && b.side === 'T');
         if (nextCarrier) {
-          const wp = nearestWaypoint(state.bombPos.x, state.bombPos.z);
-          nextCarrier.path = findPath(nearestWaypoint(nextCarrier.root.position.x, nextCarrier.root.position.z), wp);
+          nextCarrier.path = findPath(nearestWaypoint(nextCarrier.root.position.x, nextCarrier.root.position.z), nearestWaypoint(state.bombPos.x, state.bombPos.z));
         }
       }
 
       const remaining = bots.filter((b) => b.alive).length;
       updateTopHud();
       if (remaining === 0) {
-        if (state.playerSide === 'T') {
-          endRound('T', '全歼 5 名 CT 人机！', state.bombPlanted);
-        } else if (!state.bombPlanted) {
-          endRound('CT', '全歼 5 名 T 人机！', false);
-        } else {
-          showToast(`全歼敌人！快去 ${state.bombSite} 点长按 E 拆弹！`);
-        }
+        if (state.playerSide === 'T') endRound('T', '全歼 5 名 CT 人机！', state.bombPlanted);
+        else if (!state.bombPlanted) endRound('CT', '全歼 5 名 T 人机！', false);
+        else showToast(`全歼敌人！快去 ${state.bombSite} 点长按 E 拆弹！`);
       }
     } else {
       playTone(340, 0.055, 0.2, 'triangle', 140);
     }
   }
 
-  // ==================== AI 视线检测与每帧智能决策 ====================
+  // ==================== AI 视线与决策（适配 1:1 Dust2 真实地形高程！） ====================
   const aiRay = new THREE.Raycaster();
   const aiVec = new THREE.Vector3();
 
   function hasLineOfSight(fromPos, toPos) {
     aiVec.subVectors(toPos, fromPos);
     const dist = aiVec.length();
-    if (dist > 64) return false;
+    if (dist > 74) return false;
     aiVec.divideScalar(dist);
     aiRay.set(fromPos, aiVec);
     aiRay.far = dist - 0.35;
@@ -1960,13 +2051,15 @@
         bot.hitFlash -= dt;
         bot.mats[3].emissive.setHex(0xff4444);
         bot.mats[3].emissiveIntensity = Math.max(0, (bot.hitFlash / 0.14) * 0.6);
-      } else {
-        bot.mats[3].emissiveIntensity = 0;
-      }
+      } else bot.mats[3].emissiveIntensity = 0;
+
+      // 实时贴合 Dust2 真实地面高程（上下 A 斜坡、小道、B 高台无缝贴地）
+      const targetBotY = getFloorY(bot.root.position.x, bot.root.position.z);
+      bot.root.position.y = THREE.MathUtils.lerp(bot.root.position.y, targetBotY, Math.min(1, 18 * dt));
 
       if (state.phase !== 'live') continue;
 
-      const botEye = new THREE.Vector3(bot.root.position.x, 1.55, bot.root.position.z);
+      const botEye = new THREE.Vector3(bot.root.position.x, bot.root.position.y + 1.55, bot.root.position.z);
       const canSee = state.alive && hasLineOfSight(botEye, playerEye);
       bot.seenPlayer = canSee;
 
@@ -1976,28 +2069,22 @@
         const dz = playerEye.z - bot.root.position.z;
         bot.root.rotation.y = Math.atan2(dx, dz);
 
-        if (state.botDefusing === bot) {
-          state.botDefusing = null;
-          bot.defuseProgress = 0;
-        }
+        if (state.botDefusing === bot) { state.botDefusing = null; bot.defuseProgress = 0; }
 
         bot.strafeTimer -= dt;
-        if (bot.strafeTimer <= 0) {
-          bot.strafeDir *= -1;
-          bot.strafeTimer = 0.65 + Math.random() * 0.9;
-        }
+        if (bot.strafeTimer <= 0) { bot.strafeDir *= -1; bot.strafeTimer = 0.65 + Math.random() * 0.9; }
         const sideX = Math.cos(bot.root.rotation.y) * bot.strafeDir;
         const sideZ = -Math.sin(bot.root.rotation.y) * bot.strafeDir;
         bot.root.position.x += sideX * (diff.moveSpeed * 0.42) * dt;
         bot.root.position.z += sideZ * (diff.moveSpeed * 0.42) * dt;
-        resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius);
+        resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius, bot.root.position.y);
 
         bot.fireCooldown -= dt;
         if (bot.spotTimer >= diff.reaction && bot.fireCooldown <= 0) {
           const wep = CS_WEAPONS[bot.weaponId] || CS_WEAPONS.ak47;
           bot.fireCooldown = (wep.isSniper ? 1.45 : diff.fireInterval) * (0.85 + Math.random() * 0.4);
           const dist = botEye.distanceTo(playerEye);
-          playGunSound(wep, Math.max(0.15, 1 - dist / 55));
+          playGunSound(wep, Math.max(0.15, 1 - dist / 62));
 
           const dir = new THREE.Vector3().subVectors(playerEye, botEye).normalize();
           const err = diff.spread * (1 + dist * 0.015);
@@ -2020,37 +2107,29 @@
 
       bot.spotTimer = Math.max(0, bot.spotTimer - dt * 2);
 
-      // T 人机拾取掉落的 C4
       if (bot.side === 'T' && state.bombDropped && !state.bombPlanted) {
         const dC4 = Math.hypot(bot.root.position.x - state.bombPos.x, bot.root.position.z - state.bombPos.z);
-        if (dC4 < 2.0) {
-          bot.hasC4 = true;
-          state.bombDropped = false;
-          worldC4Mesh.visible = false;
+        if (dC4 < 2.2) {
+          bot.hasC4 = true; state.bombDropped = false; worldC4Mesh.visible = false;
           const siteWp = bot.targetSite === 'A' ? 'a_plant' : 'b_plant';
           bot.path = findPath(nearestWaypoint(bot.root.position.x, bot.root.position.z), siteWp);
         }
       }
 
-      // CT 人机回防拆包（发出清晰拆弹声提示！）
       if (bot.side === 'CT' && state.bombPlanted) {
         const distToBomb = Math.hypot(bot.root.position.x - state.bombPos.x, bot.root.position.z - state.bombPos.z);
-        if (distToBomb < 2.6 && (!state.botDefusing || state.botDefusing === bot)) {
+        if (distToBomb < 2.8 && (!state.botDefusing || state.botDefusing === bot)) {
           if (state.botDefusing !== bot) {
-            state.botDefusing = bot;
-            bot.defuseProgress = 0;
+            state.botDefusing = bot; bot.defuseProgress = 0;
             playDefuseStartSound();
             showToast('⚠️ 听到拆弹声！CT 人机正在拆包！');
           }
           bot.defuseProgress += dt;
-          if (bot.defuseProgress >= CONFIG.defuseSec) {
-            endRound('CT', 'CT 人机成功拆除 C4！', true);
-          }
+          if (bot.defuseProgress >= CONFIG.defuseSec) endRound('CT', 'CT 人机成功拆除 C4！', true);
           continue;
         }
       }
 
-      // T 人机到达包点自动装包
       if (bot.side === 'T' && bot.hasC4 && !state.bombPlanted) {
         const site = BOMBSITES[bot.targetSite];
         const inSite = bot.root.position.x >= site.minX && bot.root.position.x <= site.maxX &&
@@ -2071,13 +2150,12 @@
           const dx = wp.x - bot.root.position.x;
           const dz = wp.z - bot.root.position.z;
           const d = Math.hypot(dx, dz);
-          if (d < 1.6) {
-            bot.path.shift();
-          } else {
+          if (d < 1.8) bot.path.shift();
+          else {
             bot.root.position.x += (dx / d) * diff.moveSpeed * dt;
             bot.root.position.z += (dz / d) * diff.moveSpeed * dt;
             bot.root.rotation.y = Math.atan2(dx, dz);
-            resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius);
+            resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius, bot.root.position.y);
           }
         }
       } else if (bot.side === 'CT' && state.bombPlanted) {
@@ -2088,7 +2166,7 @@
           bot.root.position.x += (dx / d) * diff.moveSpeed * dt;
           bot.root.position.z += (dz / d) * diff.moveSpeed * dt;
           bot.root.rotation.y = Math.atan2(dx, dz);
-          resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius);
+          resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius, bot.root.position.y);
         }
       } else {
         bot.root.rotation.y += Math.sin(performance.now() * 0.001 + bot.id) * 0.5 * dt;
@@ -2096,26 +2174,38 @@
     }
   }
 
-  // ==================== 左上角 Dust2 实时战术雷达 ====================
+  // ==================== 左上角 1:1 CS2 Dust2 实时战术雷达 ====================
   function renderRadar() {
     const W = radarCanvas.width, H = radarCanvas.height;
-    const toX = (x) => ((x + 44) / 88) * W;
-    const toY = (z) => ((z + 44) / 88) * H;
+    const toX = (x) => ((x + 50) / 100) * W;
+    const toY = (z) => ((z + 50) / 100) * H;
 
-    radarCtx.fillStyle = '#141a24';
+    radarCtx.fillStyle = '#111824';
     radarCtx.fillRect(0, 0, W, H);
 
-    radarCtx.fillStyle = '#3c4a5e';
+    // 可行走地面底层（砂石色）+ 高台区域（更亮色区分高低差）
+    radarCtx.fillStyle = '#2a3342';
+    radarCtx.fillRect(toX(-49), toY(-49), toX(49) - toX(-49), toY(49) - toY(-49));
+
+    radarCtx.fillStyle = '#364357';
+    for (const f of floorZones) {
+      if (!f.elevated) continue;
+      radarCtx.fillRect(toX(f.x1), toY(f.z1), toX(f.x2) - toX(f.x1), toY(f.z2) - toY(f.z1));
+    }
+
+    // 建筑墙体（深色剪影）
+    radarCtx.fillStyle = '#0c1017';
     for (const b of wallColliders) {
       if (b.isCrate) continue;
       radarCtx.fillRect(toX(b.minX), toY(b.minZ), toX(b.maxX) - toX(b.minX), toY(b.maxZ) - toY(b.minZ));
     }
 
+    // A / B 包点红区
     Object.entries(BOMBSITES).forEach(([k, s]) => {
-      radarCtx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+      radarCtx.fillStyle = 'rgba(239, 68, 68, 0.28)';
       radarCtx.fillRect(toX(s.minX), toY(s.minZ), toX(s.maxX) - toX(s.minX), toY(s.maxZ) - toY(s.minZ));
       radarCtx.fillStyle = '#fca5a5';
-      radarCtx.font = 'bold 12px sans-serif';
+      radarCtx.font = '900 12px sans-serif';
       radarCtx.textAlign = 'center';
       radarCtx.fillText(k, toX((s.minX + s.maxX) / 2), toY((s.minZ + s.maxZ) / 2) + 4);
     });
@@ -2123,13 +2213,13 @@
     if ((state.bombPlanted || state.bombDropped) && Math.floor(performance.now() / 260) % 2 === 0) {
       radarCtx.fillStyle = state.bombPlanted ? '#ff2222' : '#f59e0b';
       radarCtx.beginPath();
-      radarCtx.arc(toX(state.bombPos.x), toY(state.bombPos.z), 5, 0, Math.PI * 2);
+      radarCtx.arc(toX(state.bombPos.x), toY(state.bombPos.z), 4.8, 0, Math.PI * 2);
       radarCtx.fill();
     }
 
     for (const b of bots) {
       if (!b.alive || !b.seenPlayer) continue;
-      radarCtx.fillStyle = '#ff4655';
+      radarCtx.fillStyle = '#ff4757';
       radarCtx.beginPath();
       radarCtx.arc(toX(b.root.position.x), toY(b.root.position.z), 3.6, 0, Math.PI * 2);
       radarCtx.fill();
@@ -2138,22 +2228,22 @@
     const px = toX(camera.position.x);
     const py = toY(camera.position.z);
     const lookAngle = -state.yaw - Math.PI / 2;
-    radarCtx.fillStyle = 'rgba(0, 229, 160, 0.22)';
+    radarCtx.fillStyle = 'rgba(74, 222, 128, 0.24)';
     radarCtx.beginPath();
     radarCtx.moveTo(px, py);
     radarCtx.arc(px, py, 20, lookAngle - 0.45, lookAngle + 0.45);
     radarCtx.closePath();
     radarCtx.fill();
 
-    radarCtx.fillStyle = '#00ff9d';
+    radarCtx.fillStyle = '#4ade80';
     radarCtx.beginPath();
-    radarCtx.arc(px, py, 3.8, 0, Math.PI * 2);
+    radarCtx.arc(px, py, 3.6, 0, Math.PI * 2);
     radarCtx.fill();
 
     radarLoc.textContent = getCalloutName(camera.position.x, camera.position.z);
   }
 
-  // ==================== 输入与快捷键 ====================
+  // ==================== 输入与事件 ====================
   function requestLock() {
     ensureAudio();
     if (document.fullscreenElement && navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
@@ -2165,9 +2255,7 @@
     } catch (_) {}
   }
 
-  window.addEventListener('beforeunload', (e) => {
-    if (state.locked) { e.preventDefault(); e.returnValue = ''; }
-  });
+  window.addEventListener('beforeunload', (e) => { if (state.locked) { e.preventDefault(); e.returnValue = ''; } });
 
   document.addEventListener('pointerlockchange', () => {
     state.locked = document.pointerLockElement === renderer.domElement;
@@ -2176,13 +2264,9 @@
       buyMenu.classList.add('hidden');
       state.buyMenuOpen = false;
     } else {
-      state.mouseDown = false;
-      state.crouching = false;
-      state.walking = false;
-      state.planting = false;
-      state.defusing = false;
-      state.scoreboardOpen = false;
-      scoreboard.classList.add('hidden');
+      state.mouseDown = false; state.crouching = false; state.walking = false;
+      state.planting = false; state.defusing = false;
+      state.scoreboardOpen = false; scoreboard.classList.add('hidden');
       setScopeLevel(0);
       for (const k in state.keys) state.keys[k] = false;
       if (!state.buyMenuOpen) {
@@ -2202,10 +2286,7 @@
 
   function blockRightClick(e) {
     if (!state.locked) return;
-    if (e.type === 'contextmenu' || e.button === 2 || (e.buttons & 2)) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
+    if (e.type === 'contextmenu' || e.button === 2 || (e.buttons & 2)) { e.preventDefault(); e.stopPropagation(); }
   }
   window.addEventListener('contextmenu', blockRightClick, true);
   window.addEventListener('auxclick', blockRightClick, true);
@@ -2218,14 +2299,10 @@
       state.mouseDown = true;
       firePlayerWeapon(false);
     } else if (e.button === 2) {
-      e.preventDefault();
-      e.stopPropagation();
+      e.preventDefault(); e.stopPropagation();
       const w = getActiveWeapon();
-      if (w.isSniper && state.equipTimer <= 0 && state.boltAnimTimer <= 0) {
-        setScopeLevel((state.scopeLevel + 1) % 3);
-      } else if (w.isMelee) {
-        firePlayerWeapon(true);
-      }
+      if (w.isSniper && state.equipTimer <= 0 && state.boltAnimTimer <= 0) setScopeLevel((state.scopeLevel + 1) % 3);
+      else if (w.isMelee) firePlayerWeapon(true);
     }
   }, true);
 
@@ -2260,17 +2337,9 @@
 
   window.addEventListener('keydown', (e) => {
     const code = e.code;
-    if (code === 'KeyB' && (state.locked || state.buyMenuOpen)) {
-      e.preventDefault();
-      toggleBuyMenu();
-      return;
-    }
+    if (code === 'KeyB' && (state.locked || state.buyMenuOpen)) { e.preventDefault(); toggleBuyMenu(); return; }
     if (code === 'Tab' && state.locked) {
-      e.preventDefault();
-      state.scoreboardOpen = true;
-      renderScoreboard();
-      scoreboard.classList.remove('hidden');
-      return;
+      e.preventDefault(); state.scoreboardOpen = true; renderScoreboard(); scoreboard.classList.remove('hidden'); return;
     }
     if (state.locked && (e.ctrlKey || code === 'ControlLeft' || code === 'ControlRight')) {
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR'].includes(code)) e.preventDefault();
@@ -2278,15 +2347,11 @@
     state.keys[code] = true;
     if (!state.locked) return;
 
-    if (code === 'KeyN' && state.phase === 'freeze') {
-      state.phaseTimer = 0.05; // 跳过冻结时间直接开打
-    }
+    if (code === 'KeyN' && state.phase === 'freeze') state.phaseTimer = 0.05;
     if (code === 'Space' && state.grounded && state.phase === 'live' && !state.planting && !state.defusing) {
-      state.velY = CONFIG.jumpVel;
-      state.grounded = false;
+      state.velY = CONFIG.jumpVel; state.grounded = false;
     }
     if (code === 'KeyE' && !e.repeat) {
-      // 如果不在下包/拆包位置，尝试拾取附近掉落的长枪
       const site = getPlayerSite();
       const nearPlanted = state.bombPlanted && Math.hypot(camera.position.x - state.bombPos.x, camera.position.z - state.bombPos.z) < 3.0;
       if (!(state.playerSide === 'T' && state.hasC4 && !state.bombPlanted && site) && !(state.playerSide === 'CT' && nearPlanted)) {
@@ -2301,8 +2366,7 @@
     if (code === 'KeyR' && !e.ctrlKey) startReload();
     if ((code === 'KeyF' || code === 'KeyY') && getActiveWeapon().isMelee) {
       state.knifeInspecting = !state.knifeInspecting;
-      state.knifeInspectTime = 0;
-      state.knifeInspectPhase = 0;
+      state.knifeInspectTime = 0; state.knifeInspectPhase = 0;
       if (state.knifeInspecting) playMetalClick(2750, 0.17, true);
     }
     if (code === 'BracketLeft' || code === 'Minus') applySensitivity(state.sensitivity - 0.05, true);
@@ -2311,10 +2375,7 @@
 
   window.addEventListener('keyup', (e) => {
     state.keys[e.code] = false;
-    if (e.code === 'Tab') {
-      state.scoreboardOpen = false;
-      scoreboard.classList.add('hidden');
-    }
+    if (e.code === 'Tab') { state.scoreboardOpen = false; scoreboard.classList.add('hidden'); }
   });
 
   btnPlay.addEventListener('click', requestLock);
@@ -2337,10 +2398,7 @@
   });
 
   optSens.addEventListener('input', () => applySensitivity(parseFloat(optSens.value), false));
-  optSensNum.addEventListener('change', () => {
-    const v = parseFloat(optSensNum.value);
-    if (!Number.isNaN(v)) applySensitivity(v, false);
-  });
+  optSensNum.addEventListener('change', () => { const v = parseFloat(optSensNum.value); if (!Number.isNaN(v)) applySensitivity(v, false); });
   optSound.addEventListener('change', () => { state.soundEnabled = optSound.checked; });
 
   window.addEventListener('resize', () => {
@@ -2367,12 +2425,10 @@
       if (state.phase === 'freeze') {
         state.phaseTimer -= dt;
         if (state.phaseTimer <= 0) {
-          state.phase = 'live';
-          state.phaseTimer = CONFIG.roundSec;
+          state.phase = 'live'; state.phaseTimer = CONFIG.roundSec;
           playTone(1046.5, 0.16, 0.22);
         }
-        updateTopHud();
-        updateVitalsHud();
+        updateTopHud(); updateVitalsHud();
       } else if (state.phase === 'live') {
         state.buyElapsed += dt;
         if (state.bombPlanted) {
@@ -2384,20 +2440,16 @@
             playC4Beep(state.bombTimer < 10);
             c4LedMat.color.setHex(0xff2222);
             c4Light.intensity = 3.2;
-          } else {
-            c4Light.intensity = Math.max(0, c4Light.intensity - dt * 16);
-          }
+          } else c4Light.intensity = Math.max(0, c4Light.intensity - dt * 16);
           if (state.bombTimer <= 0) {
-            playC4Explosion();
-            worldC4Mesh.visible = false;
+            playC4Explosion(); worldC4Mesh.visible = false;
             endRound('T', 'C4 炸弹成功引爆！', true);
           }
         } else {
           state.phaseTimer -= dt;
           if (state.phaseTimer <= 0) endRound('CT', '回合时间耗尽，CT 防守成功！', false);
         }
-        updateTopHud();
-        updateVitalsHud();
+        updateTopHud(); updateVitalsHud();
       } else if (state.phase === 'round_end') {
         state.phaseTimer -= dt;
         if (state.phaseTimer <= 0) {
@@ -2408,7 +2460,7 @@
       }
     }
 
-    // 2. 自动开火、换弹、装包/拆包/捡枪提示
+    // 2. 自动开火、换弹、装包/拆包/捡枪
     const activeWep = getActiveWeapon();
     if (state.locked && state.alive) {
       if (state.mouseDown && activeWep.auto) firePlayerWeapon(false);
@@ -2421,10 +2473,7 @@
         if (state.reloadTimer <= 0) {
           state.reloading = false;
           const a = state.ammo[activeWep.id];
-          if (a) {
-            const take = Math.min(activeWep.mag - a.mag, a.res);
-            a.mag += take; a.res -= take;
-          }
+          if (a) { const take = Math.min(activeWep.mag - a.mag, a.res); a.mag += take; a.res -= take; }
           playMetalClick(1950, 0.16);
           updateWeaponHud();
         }
@@ -2443,22 +2492,16 @@
           const beepStep = Math.floor((state.plantProgress / CONFIG.plantSec) * 7);
           if (beepStep > state.plantBeepStep) {
             state.plantBeepStep = beepStep;
-            playTone(2150 + beepStep * 90, 0.05, 0.16, 'square'); // CS2 输入 7355608 按键声
+            playTone(2150 + beepStep * 90, 0.05, 0.16, 'square');
           }
           showProg = true;
           progressTitle.textContent = `正在 ${siteHere} 点输入 C4 密码 (7355608)…`;
           progressFill.style.width = `${Math.min(100, (state.plantProgress / CONFIG.plantSec) * 100)}%`;
           if (state.plantProgress >= CONFIG.plantSec) {
-            state.planting = false;
-            state.plantProgress = 0;
-            state.plantBeepStep = 0;
+            state.planting = false; state.plantProgress = 0; state.plantBeepStep = 0;
             plantC4At(camera.position, siteHere, true);
           }
-        } else {
-          state.planting = false;
-          state.plantProgress = 0;
-          state.plantBeepStep = 0;
-        }
+        } else { state.planting = false; state.plantProgress = 0; state.plantBeepStep = 0; }
       } else if (state.phase === 'live' && state.playerSide === 'CT' && state.bombPlanted) {
         const dBomb = Math.hypot(camera.position.x - state.bombPos.x, camera.position.z - state.bombPos.z);
         if (dBomb < 3.0) {
@@ -2466,29 +2509,19 @@
           promptText = `长按 [E] 拆除 C4 (${totalDef}s${state.defuseKit ? ' · 拆弹器' : ''})`;
           if (holdingE) {
             if (!state.defusing) playDefuseStartSound();
-            state.defusing = true;
-            state.defuseProgress += dt;
+            state.defusing = true; state.defuseProgress += dt;
             showProg = true;
             progressTitle.textContent = state.defuseKit ? '使用拆弹器拆弹中…' : '正在拆除 C4…';
             progressFill.style.width = `${Math.min(100, (state.defuseProgress / totalDef) * 100)}%`;
             if (state.defuseProgress >= totalDef) {
-              state.defusing = false;
-              state.defuseProgress = 0;
+              state.defusing = false; state.defuseProgress = 0;
               addMoney(300);
               endRound('CT', '成功拆除 C4 炸弹！', true);
             }
-          } else {
-            state.defusing = false;
-            state.defuseProgress = 0;
-          }
-        } else {
-          state.defusing = false;
-          state.defuseProgress = 0;
-        }
+          } else { state.defusing = false; state.defuseProgress = 0; }
+        } else { state.defusing = false; state.defuseProgress = 0; }
       } else {
-        state.planting = false;
-        state.defusing = false;
-        // 检查附近是否有掉落长枪可按 E 拾取
+        state.planting = false; state.defusing = false;
         for (const d of droppedWeapons) {
           if (Math.hypot(camera.position.x - d.x, camera.position.z - d.z) < 2.6) {
             promptText = `按 [E] 拾取地面武器：${CS_WEAPONS[d.weaponId].name}`;
@@ -2502,7 +2535,7 @@
       progressWrap.classList.toggle('show', showProg);
     }
 
-    // 3. 玩家移动、跳跃重力、静步/跑步脚步声
+    // 3. 玩家移动 + 1:1 Dust2 高低差坡道贴合 + 跳跃重力
     if (state.locked && state.alive && state.phase !== 'freeze' && !state.planting && !state.defusing) {
       state.crouching = Boolean(state.keys['ControlLeft'] || state.keys['ControlRight'] || state.keys['KeyC']);
       state.walking = Boolean(state.keys['ShiftLeft'] || state.keys['ShiftRight']);
@@ -2527,16 +2560,32 @@
         if (state.velocity.lengthSq() < 0.002) state.velocity.set(0, 0, 0);
       }
 
+      const prevX = camera.position.x, prevZ = camera.position.z;
       camera.position.x += state.velocity.x * dt;
       camera.position.z += state.velocity.z * dt;
-      resolveHorizontalCollision(camera.position, CONFIG.playerRadius);
+      resolveHorizontalCollision(camera.position, CONFIG.playerRadius, state.playerFeetY);
 
-      // 跳跃重力
-      if (!state.grounded) {
+      // 防止玩家从低地直接穿台阶爬上 1.3m+ 的高墙（如从 CT 家穿墙上 A 点高台；需走斜坡或跳）
+      const nextFloorY = getFloorY(camera.position.x, camera.position.z);
+      if (nextFloorY > state.playerFeetY + 0.95) {
+        camera.position.x = prevX;
+        camera.position.z = prevZ;
+      }
+
+      const groundY = getFloorY(camera.position.x, camera.position.z);
+      if (state.grounded) {
+        if (state.playerFeetY > groundY + 0.45) {
+          // 从高台（如 A 点向 CT 家）跳下/掉落
+          state.grounded = false;
+          state.velY = 0;
+        } else {
+          state.playerFeetY = THREE.MathUtils.lerp(state.playerFeetY, groundY, Math.min(1, 22 * dt));
+        }
+      } else {
         state.velY -= CONFIG.gravity * dt;
         state.playerFeetY += state.velY * dt;
-        if (state.playerFeetY <= 0) {
-          state.playerFeetY = 0;
+        if (state.playerFeetY <= groundY) {
+          state.playerFeetY = groundY;
           state.velY = 0;
           state.grounded = true;
           playFootstepSound();
@@ -2549,7 +2598,6 @@
     state.eyeHeight = THREE.MathUtils.lerp(state.eyeHeight, state.crouching ? CONFIG.crouchEye : CONFIG.standEye, Math.min(1, 16 * dt));
     camera.position.y = state.eyeHeight + state.playerFeetY;
 
-    // 奔跑脚步声（Shift 静步与下蹲 100% 静音！）
     const spd = Math.hypot(state.velocity.x, state.velocity.z);
     if (state.locked && state.grounded && spd > 2.9 && !state.walking && !state.crouching) {
       state.footstepTimer -= dt;
@@ -2558,16 +2606,13 @@
         playFootstepSound();
         alertBotsBySound(camera.position, 18);
       }
-    } else {
-      state.footstepTimer = 0.1;
-    }
+    } else state.footstepTimer = 0.1;
 
-    // 4. 镜头 FOV、后坐力恢复、红屏
+    // 4. FOV、后坐力、受击红屏
     const targetFov = state.scopeLevel === 2 ? 15 : (state.scopeLevel === 1 ? 30 : 75);
     if (Math.abs(state.currentFov - targetFov) > 0.05) {
       state.currentFov = THREE.MathUtils.lerp(state.currentFov, targetFov, Math.min(1, 22 * dt));
-      camera.fov = state.currentFov;
-      camera.updateProjectionMatrix();
+      camera.fov = state.currentFov; camera.updateProjectionMatrix();
     }
 
     state.sprayHeat = Math.max(0, state.sprayHeat - dt * 1.9);
@@ -2657,10 +2702,9 @@
       if (state.muzzleFlashTimer <= 0) { muzzleFlash.visible = false; muzzleLight.intensity = 0; }
     }
 
-    // 地面掉落武器缓慢自转
     for (const d of droppedWeapons) d.mesh.rotation.y += dt * 1.6;
 
-    // 6. AI 人机、示踪线、粒子、雷达、战绩板
+    // 6. AI 人机、示踪线、粒子、雷达
     if (state.locked) updateBots(dt);
     if (state.scoreboardOpen) renderScoreboard();
 
