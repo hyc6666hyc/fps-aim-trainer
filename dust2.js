@@ -827,9 +827,9 @@
   }
 
   // ==================== 1. Dust2 真实地形高程与坡道 ====================
-  // T 出生点高台 (y = 3.0m) + 东/西/中路下坡
+  // T 出生点高台 (y = 3.0m) + 真实 CS2 Suicide 跳下暗道 (y = 1.6m 凹槽，从 T 家高台直接跳下!) + 东西坡
   addPlatform(-24, 34, 12, 49, 3.0, platFloorMat);                // T Spawn 高台
-  addRamp(-7, 22, 1, 34, 1.6, 3.0, 'S', platFloorMat);            // 中路 Suicide 狙台坡道
+  addPlatform(-7, 22, 1, 34, 1.6, darkWallMat);                   // Suicide 暗道凹槽（跳下才能架中门！）
   addRamp(-34, 34, -24, 46, 1.8, 3.0, 'E', platFloorMat);         // T家 -> B外西坡
   addRamp(12, 28, 22, 42, 1.6, 3.0, 'W', platFloorMat);           // T家 -> A门外东坡
 
@@ -872,9 +872,11 @@
   addBlock(-50, -50, -49, 50, 10, sandstoneMat);
   addBlock(49, -50, 50, 50, 10, sandstoneMat);
 
-  // --- T 出生点与 Suicide 建筑 ---
-  addBlock(-30, 22, -7, 34, 8.2, plasterMat);                     // Suicide 左侧砂岩楼（T家与Top Mid分隔）
+  // --- T 出生点与 CS2 标志性中路挡墙（开局 T 家看不到中门，绕过挡墙走到 z=34 边沿跳下 Suicide 暗道才能架中门！） ---
+  addBlock(-30, 22, -7, 34, 8.2, plasterMat);                     // Suicide 左侧砂岩楼
   addBlock(1, 22, 12, 34, 8.2, plasterMat);                       // Suicide 右侧砂岩楼
+  // CS2 2021+ 中路视野挡墙（位于 z=37.0..38.6，与 z=34 跳台间留足 3m 宽过道，开局彻底挡住中门视野！）
+  addBlock(-9.5, 37.0, 3.5, 38.6, 5.2, sandstoneMat, false, 3.0);
   // T家大拱门梁
   const tArch = new THREE.Mesh(new THREE.BoxGeometry(10, 2.2, 2.2), sandstoneMat);
   tArch.position.set(-3, 7.6, 33);
@@ -908,32 +910,44 @@
   bDoor1.rotation.y = 0.55;
   scene.add(bDoor1);
 
-  // --- 中路与中门（Mid Doors，经典狙击缝正对 T 家 Suicide!） ---
-  addBlock(-24, -22, -4.8, -20, 7.2, sandstoneMat);               // 中门西墙
-  addBlock(3.8, -22, 6.2, -20, 7.2, sandstoneMat);                // 中门东墙
-  // 中门双扇厚木门（中间留经典垂直狙击缝 x ∈ [-1.05, -0.15]！）
-  addBlock(-3.2, -21.8, -1.05, -20.2, 4.4, doorMat, false, 0);
-  addBlock(-0.15, -21.8, 2.1, -20.2, 4.4, doorMat, false, 0);
-  const midDoorTop = new THREE.Mesh(new THREE.BoxGeometry(9.2, 2.4, 2.0), sandstoneMat);
-  midDoorTop.position.set(-0.5, 5.6, -21);
+  // --- 中路与中门（Mid Doors：两侧墙体严丝合缝无任何空白，仅正中双开厚木门通行与留缝！） ---
+  addBlock(-24, -22, -2.5, -20, 7.2, sandstoneMat);               // 中门西墙（紧贴左门框，无侧缝）
+  addBlock(1.7, -22, 6.2, -20, 7.2, sandstoneMat);                // 中门东墙（紧贴右门框，无侧缝）
+  // 中门双扇厚木门（左右各紧贴门框，中间留经典垂直狙击/穿行门缝 x ∈ [-1.15, 0.35]）
+  addBlock(-2.5, -21.9, -1.15, -20.1, 4.4, doorMat, false, 0);
+  addBlock(0.35, -21.9, 1.7, -20.1, 4.4, doorMat, false, 0);
+  // 两扇微微斜开的视觉门板（还原真实 Dust2 中门错位狙击缝）
+  const midDoorFlapL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.3, 1.35), doorMat);
+  midDoorFlapL.position.set(-1.35, 2.15, -22.3); midDoorFlapL.rotation.y = 0.35;
+  scene.add(midDoorFlapL);
+  const midDoorFlapR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.3, 1.35), doorMat);
+  midDoorFlapR.position.set(0.55, 2.15, -19.7); midDoorFlapR.rotation.y = 0.35;
+  scene.add(midDoorFlapR);
+  const midDoorTop = new THREE.Mesh(new THREE.BoxGeometry(5.0, 2.8, 2.2), sandstoneMat);
+  midDoorTop.position.set(-0.4, 5.8, -21);
   scene.add(midDoorTop);
 
-  // --- 东侧建筑（分隔 Top Mid / A 小道 / A 门小黑屋 / A 大） ---
+  // --- 东侧建筑与全封闭 A 门小黑屋（必须进小黑屋并穿过 A 门才能进入 A 大，四周无任何漏洞！） ---
   addBlock(14, 2, 22, 28, 8.5, plasterMat);                       // A 小道与 A 门外之间的大楼
-  addBlock(14, -18, 28, 2, 8.5, plasterMat);                      // A 小道东侧与 A 大西侧之间的大楼（Mid看不到A大）
-  // A 门小黑屋封闭墙体与屋顶（入口 z=22, 东出 A 门 x=34, z:10..17）
-  addBlock(22, 7, 35, 9, 6.2, darkWallMat);                       // A 门北墙
-  addBlock(33, 17, 35, 34, 6.2, darkWallMat);                     // A 门南东墙（分隔 A 门外与 A 大坑）
-  const longRoof = new THREE.Mesh(new THREE.BoxGeometry(13, 0.5, 13), darkWallMat);
-  longRoof.position.set(28, 6.0, 14);
+  addBlock(14, -18, 28, 2, 8.5, plasterMat);                      // A 小道东侧与 A 大西侧之间的大楼
+  addBlock(22, 2, 35, 9, 7.2, darkWallMat);                       // A 门北墙（严密封死 A 门与中路/A 大的北侧缝隙）
+  addBlock(33, 17, 35, 49, 7.2, sandstoneMat);                    // A 门南东高墙（一直封到南外墙 z=49，杜绝绕过 A 门直接进 A 大/A 坑！）
+  // A 门小黑屋 T 侧入口墙（z=22，仅留 T 侧入口 x ∈ [24.5, 30.5]）
+  addBlock(21, 21, 24.5, 23, 6.2, darkWallMat);
+  addBlock(30.5, 21, 35, 23, 6.2, darkWallMat);
+  // A 门东侧出 A 大门框（z:9..10.4 与 z:16.6..17 封实，中间 z ∈ [10.4, 16.6] 为蓝色双开 A 门）
+  addBlock(33, 9, 35, 10.4, 6.2, darkWallMat);
+  addBlock(33, 16.6, 35, 17, 6.2, darkWallMat);
+  const longRoof = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.5, 14.5), darkWallMat);
+  longRoof.position.set(28, 6.0, 15.2);
   scene.add(longRoof);
 
-  // A 门经典蓝铁门扇（Long Blue Doors！）
-  const longDoor1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 2.2), blueDoorMat);
-  longDoor1.position.set(34.6, 3.4, 9.8); longDoor1.rotation.y = -0.5;
+  // A 门经典蓝铁门扇（Long Blue Doors，紧贴门框向外微开！）
+  const longDoor1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.8, 2.2), blueDoorMat);
+  longDoor1.position.set(35.2, 3.4, 10.6); longDoor1.rotation.y = -0.52;
   scene.add(longDoor1);
-  const longDoor2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 2.2), blueDoorMat);
-  longDoor2.position.set(34.6, 3.4, 16.4); longDoor2.rotation.y = 0.55;
+  const longDoor2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.8, 2.2), blueDoorMat);
+  longDoor2.position.set(35.2, 3.4, 16.4); longDoor2.rotation.y = 0.52;
   scene.add(longDoor2);
 
   // CT 出生点与 A 点高台间的外墙（留 CT 出生点西接 CT 中路 x=6，东接 A 大交叉口 x=30）
@@ -1087,32 +1101,34 @@
 
   // ==================== 1:1 Dust2 全路点导航图 ====================
   const WAYPOINTS = [
-    { id: 't_spawn',   x: -4,  z: 40,  links: ['suicide', 'out_btun', 'out_long'] },
-    { id: 'suicide',   x: -3,  z: 27,  links: ['t_spawn', 'top_mid'] },
-    { id: 'top_mid',   x: -3,  z: 14,  links: ['suicide', 'mid_center', 'cat_ramp'] },
-    { id: 'mid_center',x: -4,  z: -6,  links: ['top_mid', 'lower_tun', 'mid_door_l', 'mid_door_r'] },
-    { id: 'mid_door_l',x: -4,  z: -21, links: ['mid_center', 'ct_mid'] },
-    { id: 'mid_door_r',x: 2.9, z: -21, links: ['mid_center', 'ct_mid'] },
-    { id: 'ct_mid',    x: -8,  z: -28, links: ['mid_door_l', 'mid_door_r', 'ct_spawn', 'b_doors'] },
-    { id: 'ct_spawn',  x: 16,  z: -31, links: ['ct_mid', 'a_cross'] },
-    { id: 'a_cross',   x: 36,  z: -26, links: ['ct_spawn', 'a_long', 'a_ramp'] },
-    { id: 'a_ramp',    x: 41,  z: -28, links: ['a_cross', 'a_site', 'a_plant'] },
-    { id: 'a_site',    x: 34,  z: -36, links: ['a_ramp', 'a_plant', 'short_a'] },
-    { id: 'a_plant',   x: 39,  z: -42, links: ['a_site', 'a_ramp'] },
-    { id: 'cat_ramp',  x: 10,  z: 6,   links: ['top_mid', 'catwalk'] },
-    { id: 'catwalk',   x: 10,  z: -12, links: ['cat_ramp', 'short_a'] },
-    { id: 'short_a',   x: 22,  z: -22, links: ['catwalk', 'a_site'] },
-    { id: 'out_long',  x: 24,  z: 32,  links: ['t_spawn', 'long_room'] },
-    { id: 'long_room', x: 28,  z: 14,  links: ['out_long', 'long_door'] },
-    { id: 'long_door', x: 37,  z: 13,  links: ['long_room', 'a_long'] },
-    { id: 'a_long',    x: 41,  z: -4,  links: ['long_door', 'a_cross'] },
-    { id: 'out_btun',  x: -36, z: 36,  links: ['t_spawn', 'up_btun'] },
-    { id: 'up_btun',   x: -39, z: 6,   links: ['out_btun', 'lower_tun', 'b_exit'] },
-    { id: 'lower_tun', x: -22, z: -6,  links: ['up_btun', 'mid_center'] },
-    { id: 'b_exit',    x: -40, z: -13, links: ['up_btun', 'b_site'] },
-    { id: 'b_site',    x: -38, z: -26, links: ['b_exit', 'b_plant', 'b_doors'] },
-    { id: 'b_plant',   x: -36, z: -36, links: ['b_site', 'b_doors'] },
-    { id: 'b_doors',   x: -24, z: -21, links: ['b_site', 'b_plant', 'ct_mid'] },
+    { id: 't_spawn',    x: -4,  z: 42,  links: ['t_east', 't_west'] },
+    { id: 't_east',     x: 7,   z: 36,  links: ['t_spawn', 'suicide', 'out_long'] },
+    { id: 't_west',     x: -14, z: 36,  links: ['t_spawn', 'suicide', 'out_btun'] },
+    { id: 'suicide',    x: -3,  z: 27,  links: ['t_east', 't_west', 'top_mid'] },
+    { id: 'top_mid',    x: -3,  z: 14,  links: ['suicide', 'mid_center', 'cat_ramp'] },
+    { id: 'mid_center', x: -1,  z: -6,  links: ['top_mid', 'lower_tun', 'mid_door'] },
+    { id: 'mid_door',   x: -0.4,z: -21, links: ['mid_center', 'ct_mid'] },
+    { id: 'ct_mid',     x: -8,  z: -28, links: ['mid_door', 'ct_spawn', 'b_doors'] },
+    { id: 'ct_spawn',   x: 16,  z: -31, links: ['ct_mid', 'a_cross'] },
+    { id: 'a_cross',    x: 36,  z: -26, links: ['ct_spawn', 'a_long', 'a_ramp'] },
+    { id: 'a_ramp',     x: 41,  z: -28, links: ['a_cross', 'a_site', 'a_plant'] },
+    { id: 'a_site',     x: 34,  z: -36, links: ['a_ramp', 'a_plant', 'short_a'] },
+    { id: 'a_plant',    x: 39,  z: -42, links: ['a_site', 'a_ramp'] },
+    { id: 'cat_ramp',   x: 10,  z: 6,   links: ['top_mid', 'catwalk'] },
+    { id: 'catwalk',    x: 10,  z: -12, links: ['cat_ramp', 'short_a'] },
+    { id: 'short_a',    x: 22,  z: -22, links: ['catwalk', 'a_site'] },
+    { id: 'out_long',   x: 26,  z: 32,  links: ['t_east', 'long_in'] },
+    { id: 'long_in',    x: 27.5,z: 22,  links: ['out_long', 'long_room'] },
+    { id: 'long_room',  x: 28,  z: 14,  links: ['long_in', 'long_door'] },
+    { id: 'long_door',  x: 37,  z: 13.5,links: ['long_room', 'a_long'] },
+    { id: 'a_long',     x: 41,  z: -4,  links: ['long_door', 'a_cross'] },
+    { id: 'out_btun',   x: -36, z: 36,  links: ['t_west', 'up_btun'] },
+    { id: 'up_btun',    x: -39, z: 6,   links: ['out_btun', 'lower_tun', 'b_exit'] },
+    { id: 'lower_tun',  x: -22, z: -6,  links: ['up_btun', 'mid_center'] },
+    { id: 'b_exit',     x: -40, z: -13, links: ['up_btun', 'b_site'] },
+    { id: 'b_site',     x: -38, z: -26, links: ['b_exit', 'b_plant', 'b_doors'] },
+    { id: 'b_plant',    x: -36, z: -36, links: ['b_site', 'b_doors'] },
+    { id: 'b_doors',    x: -24, z: -21, links: ['b_site', 'b_plant', 'ct_mid'] },
   ];
   const wpMap = Object.create(null);
   WAYPOINTS.forEach((w) => { wpMap[w.id] = w; });
@@ -1761,11 +1777,11 @@
     cs2VitalsCard.classList.toggle('ct-theme', isCT);
     cs2AmmoCard.classList.toggle('ct-theme', isCT);
 
-    // 1:1 Dust2 出生点坐标与朝向（T 家正对 Suicide/中门，CT 家正对 CT中路/A点）
+    // 1:1 Dust2 出生点坐标与朝向（T 家出生在 CS2 中路挡墙后方，开局看不到中门）
     if (state.playerSide === 'T') {
-      const fy = getFloorY(-3, 41);
+      const fy = getFloorY(-3, 43);
       state.playerFeetY = fy;
-      camera.position.set(-3, fy + CONFIG.standEye, 41);
+      camera.position.set(-3, fy + CONFIG.standEye, 43);
       state.yaw = 0;
     } else {
       const fy = getFloorY(16, -31);
