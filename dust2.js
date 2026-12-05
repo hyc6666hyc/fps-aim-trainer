@@ -192,6 +192,8 @@
     defusing: false,
     defuseProgress: 0,
     botDefusing: null,
+    spectatingBomb: false,
+    spectateAngle: 0,
 
     locked: false,
     buyMenuOpen: false,
@@ -580,15 +582,172 @@
     scene.add(m);
   }
 
-  const sandFloorMat = new THREE.MeshStandardMaterial({ map: makeSandTex('#d6b88b', 'rgba(128,92,50,0.14)', 24, 24), roughness: 0.9 });
-  const platFloorMat = new THREE.MeshStandardMaterial({ map: makeSandTex('#c9aa7d', 'rgba(110,76,40,0.16)', 6, 6), roughness: 0.88 });
-  const sandstoneMat = new THREE.MeshStandardMaterial({ map: makeSandTex('#cca677', 'rgba(110,76,40,0.15)', 3, 2), roughness: 0.88 });
-  const plasterMat   = new THREE.MeshStandardMaterial({ map: makeSandTex('#dfc6a2', 'rgba(130,96,60,0.12)', 3, 2), roughness: 0.86 });
-  const darkWallMat  = new THREE.MeshStandardMaterial({ map: makeSandTex('#9c7952', 'rgba(70,48,25,0.2)', 2, 2), roughness: 0.9 });
-  const crateMat     = new THREE.MeshStandardMaterial({ color: 0x8d6138, roughness: 0.85 });
-  const doorMat      = new THREE.MeshStandardMaterial({ color: 0x5d422a, roughness: 0.82 });
-  const greenBoxMat  = new THREE.MeshStandardMaterial({ color: 0x4c6042, roughness: 0.76 });
-  const blueCarMat   = new THREE.MeshStandardMaterial({ color: 0x26517c, roughness: 0.55, metalness: 0.35 });
+  // ==================== CS2 风格程序化高清建筑材质（灰泥/沥青路/石砖/木箱/蓝铁门/木门） ====================
+  function makeAsphaltTex(repX, repY) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#706c64'; ctx.fillRect(0, 0, 256, 256);
+    // 沙尘覆盖的沥青颗粒与裂纹
+    for (let i = 0; i < 650; i++) {
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(218,188,145,0.16)' : 'rgba(30,28,26,0.12)';
+      ctx.fillRect((i * 73) % 256, (i * 137) % 256, 3, 3);
+    }
+    ctx.strokeStyle = 'rgba(42,38,34,0.35)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(48, 120); ctx.lineTo(35, 256); ctx.stroke();
+    ctx.strokeStyle = 'rgba(225,205,165,0.22)'; ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 252, 252);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY); t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  function makeFacadeTex(baseColor, trimColor, repX = 2, repY = 1) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = baseColor; ctx.fillRect(0, 0, 512, 512);
+    // 底部踢脚石基与顶部女儿墙檐线
+    ctx.fillStyle = trimColor;
+    ctx.fillRect(0, 420, 512, 92);
+    ctx.fillRect(0, 0, 512, 34);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.fillRect(0, 34, 512, 10);
+    ctx.fillRect(0, 416, 512, 6);
+    // 摩洛哥/中东风格深色百叶窗与拱形小窗
+    [96, 256, 416].forEach((wx) => {
+      ctx.fillStyle = '#3b2b1f';
+      ctx.fillRect(wx - 34, 96, 68, 108);
+      ctx.beginPath(); ctx.arc(wx, 96, 34, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#1f1814';
+      ctx.fillRect(wx - 24, 104, 48, 92);
+      ctx.strokeStyle = '#6b4c33'; ctx.lineWidth = 3;
+      for (let ly = 116; ly < 192; ly += 14) {
+        ctx.beginPath(); ctx.moveTo(wx - 24, ly); ctx.lineTo(wx + 24, ly); ctx.stroke();
+      }
+      ctx.fillStyle = trimColor;
+      ctx.fillRect(wx - 40, 202, 80, 12);
+    });
+    // 风化斑驳纹理
+    for (let i = 0; i < 420; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(90,60,30,0.06)' : 'rgba(255,245,220,0.07)';
+      ctx.fillRect((i * 89) % 512, (i * 173) % 512, 10, 6);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY); t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  function makeCrateTex(baseColor, borderColor, stencil = '735') {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = baseColor; ctx.fillRect(0, 0, 256, 256);
+    // 木板条纹
+    ctx.strokeStyle = 'rgba(0,0,0,0.24)'; ctx.lineWidth = 3;
+    for (let y = 32; y < 256; y += 32) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+    }
+    // 外框与斜支撑
+    ctx.strokeStyle = borderColor; ctx.lineWidth = 22;
+    ctx.strokeRect(11, 11, 234, 234);
+    ctx.beginPath(); ctx.moveTo(22, 22); ctx.lineTo(234, 234); ctx.stroke();
+    // 军用编号喷漆
+    ctx.fillStyle = 'rgba(25,20,16,0.55)';
+    ctx.font = '900 32px monospace'; ctx.textAlign = 'center';
+    ctx.fillText(stencil, 128, 74);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+  }
+
+  function makeDoorTex(bg, slat, metal = false) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 256, 512);
+    ctx.strokeStyle = slat; ctx.lineWidth = metal ? 6 : 4;
+    for (let x = 16; x < 256; x += 24) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(0, 90, 256, 22); ctx.fillRect(0, 390, 256, 22);
+    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, 246, 502);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+  }
+
+  const sandFloorMat = new THREE.MeshStandardMaterial({ map: makeSandTex('#d6b98d', 'rgba(128,92,50,0.14)', 24, 24), roughness: 0.9 });
+  const asphaltMat   = new THREE.MeshStandardMaterial({ map: makeAsphaltTex(6, 12), roughness: 0.86 });
+  const platFloorMat = new THREE.MeshStandardMaterial({ map: makeSandTex('#cbb088', 'rgba(105,75,45,0.18)', 8, 8), roughness: 0.88 });
+  const sandstoneMat = new THREE.MeshStandardMaterial({ map: makeFacadeTex('#d7b68a', '#b89264', 2, 1), roughness: 0.86 });
+  const plasterMat   = new THREE.MeshStandardMaterial({ map: makeFacadeTex('#e3cca7', '#c29c6e', 2, 1), roughness: 0.85 });
+  const darkWallMat  = new THREE.MeshStandardMaterial({ map: makeSandTex('#8a6c4b', 'rgba(48,32,18,0.28)', 3, 2), roughness: 0.92 });
+  const crateMat     = new THREE.MeshStandardMaterial({ map: makeCrateTex('#9c6f42', '#704c28', 'D2-A'), roughness: 0.84 });
+  const greenBoxMat  = new THREE.MeshStandardMaterial({ map: makeCrateTex('#4d6443', '#35472e', 'MIL-02'), roughness: 0.78 });
+  const doorMat      = new THREE.MeshStandardMaterial({ map: makeDoorTex('#694a2e', 'rgba(38,24,12,0.45)', false), roughness: 0.82 });
+  const blueDoorMat  = new THREE.MeshStandardMaterial({ map: makeDoorTex('#2f5578', 'rgba(18,35,54,0.55)', true), roughness: 0.58, metalness: 0.45 });
+  const blueCarMat   = new THREE.MeshStandardMaterial({ color: 0x265480, roughness: 0.48, metalness: 0.42 });
+  const carGlassMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.8 });
+  const tireMat      = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.92 });
+
+  // 标志性 Dust2 3D 汽车模型（A大蓝车 & B点汽车，带车身/挡风玻璃/车顶/车轮）
+  function addDust2Car(x, y, z, rotY, colorHex) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+    const bodyM = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.48, metalness: 0.42 });
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.78, 4.4), bodyM);
+    chassis.position.y = 0.62; chassis.castShadow = true; chassis.receiveShadow = true;
+    g.add(chassis);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.68, 2.2), bodyM);
+    cabin.position.set(0, 1.32, -0.25); cabin.castShadow = true;
+    g.add(cabin);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.90, 0.52, 1.95), carGlassMat);
+    glass.position.set(0, 1.32, -0.25);
+    g.add(glass);
+    [[-1.02, 1.35], [1.02, 1.35], [-1.02, -1.35], [1.02, -1.35]].forEach(([wx, wz]) => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14), tireMat);
+      wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.36, wz);
+      g.add(wheel);
+    });
+    scene.add(g);
+    bulletEnvMeshes.push(chassis, cabin);
+    const rx = Math.abs(Math.cos(rotY)) * 1.15 + Math.abs(Math.sin(rotY)) * 2.25;
+    const rz = Math.abs(Math.sin(rotY)) * 1.15 + Math.abs(Math.cos(rotY)) * 2.25;
+    wallColliders.push({ minX: x - rx, maxX: x + rx, minZ: z - rz, maxZ: z + rz, minY: y, maxY: y + 1.72, isCrate: true });
+  }
+
+  // 标志性 Dust2 沙漠棕榈树（T 家 / Top Mid / A 门外）
+  function addPalmTree(x, y, z, h = 6.2) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, h, 8), new THREE.MeshStandardMaterial({ color: 0x7c5b3e, roughness: 0.92 }));
+    trunk.position.y = h / 2; trunk.castShadow = true;
+    g.add(trunk);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x4b7438, roughness: 0.8, side: THREE.DoubleSide });
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const frond = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 2.8), leafMat);
+      frond.position.set(Math.cos(a) * 1.1, h - 0.1, Math.sin(a) * 1.1);
+      frond.rotation.y = -a + Math.PI / 2;
+      frond.rotation.x = 1.15;
+      g.add(frond);
+    }
+    scene.add(g);
+  }
+
+  // 远景天际线：摩洛哥清真寺圆顶、尖塔与沙漠山丘（让抬头立刻有 Dust2 氛围！）
+  function addDust2Skyline() {
+    const domeMat = new THREE.MeshStandardMaterial({ color: 0xdcc49e, roughness: 0.85 });
+    const minaretSpots = [[-64, -58, 22], [62, -62, 26], [-68, 48, 20], [66, 44, 24]];
+    minaretSpots.forEach(([mx, mz, mh]) => {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(5.5, mh, 5.5), domeMat);
+      tower.position.set(mx, mh / 2, mz); scene.add(tower);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: 0xc29258, roughness: 0.7 }));
+      dome.position.set(mx, mh, mz); scene.add(dome);
+    });
+    // 高悬沙漠烈日
+    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfff6d6 }));
+    sunDisc.position.set(68, 72, 48);
+    scene.add(sunDisc);
+  }
+  addDust2Skyline();
 
   // 基础低地面 (y = 0)
   const baseFloor = new THREE.Mesh(new THREE.PlaneGeometry(108, 108), sandFloorMat);
@@ -688,9 +847,10 @@
   addPlatform(24, -49, 49, -32, 3.0, platFloorMat);               // A Site + Goose 高台
   addRamp(32, -32, 49, -18, 0.0, 3.0, 'N', platFloorMat);         // A 大斜坡 (A Ramp!)
 
-  // A 门小黑屋 (y = 1.6m) -> A 大斜坡下至 A Long (y = 0.0m) + A 大坑 A Pit (y = -1.1m)
+  // A 门小黑屋 (y = 1.6m) -> A 大沥青路面 (y = 0.0m) + A 大坑 A Pit (y = -1.1m)
   addPlatform(22, 8, 34, 38, 1.6, platFloorMat);                  // A 门外 + A 门小黑屋
-  addRamp(34, 8, 40, 20, 0.0, 1.6, 'W', sandFloorMat);            // 出 A 门下坡进入 A 大
+  addPlatform(34, -20, 49, 10, 0.02, asphaltMat);                 // A 大经典灰色沥青马路！
+  addRamp(34, 8, 40, 20, 0.0, 1.6, 'W', asphaltMat);              // 出 A 门下坡进入 A 大
   addRamp(40, 10, 49, 20, -1.1, 0.0, 'N', darkWallMat);           // A 大坑斜坡下探 (-1.1m!)
   addPlatform(38, 20, 49, 32, -1.1, darkWallMat);                 // A 大坑坑底 (A Pit!)
 
@@ -768,24 +928,39 @@
   longRoof.position.set(28, 6.0, 14);
   scene.add(longRoof);
 
+  // A 门经典蓝铁门扇（Long Blue Doors！）
+  const longDoor1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 2.2), blueDoorMat);
+  longDoor1.position.set(34.6, 3.4, 9.8); longDoor1.rotation.y = -0.5;
+  scene.add(longDoor1);
+  const longDoor2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 2.2), blueDoorMat);
+  longDoor2.position.set(34.6, 3.4, 16.4); longDoor2.rotation.y = 0.55;
+  scene.add(longDoor2);
+
   // CT 出生点与 A 点高台间的外墙（留 CT 出生点西接 CT 中路 x=6，东接 A 大交叉口 x=30）
   addBlock(6, -38, 24, -36, 7.5, sandstoneMat);                   // CT 出生点北墙
-  // CT 出生点上方经典 A 小道视觉天桥拱廊
+  // CT 出生点上方经典 A 小道视觉天桥拱廊 + 小道防护矮栏
   const ctBridge = new THREE.Mesh(new THREE.BoxGeometry(10, 1.1, 4.2), sandstoneMat);
   ctBridge.position.set(19, 5.4, -26.5);
   scene.add(ctBridge);
+  addBlock(6, -18, 6.45, 2, 0.95, darkWallMat, true, 2.4);        // A 小道俯瞰中路护栏矮墙（可架枪！）
 
-  // ==================== 3. Dust2 经典标志掩体（Xbox / A三箱 / 蓝车 / B箱 / B车） ====================
+  // ==================== 3. Dust2 经典标志掩体（Xbox / A三箱 / 3D蓝车 / B箱 / 3D B车 / 棕榈树） ====================
   addBlock(1.2, -5.8, 4.2, -2.8, 2.0, crateMat, true, 0.8);       // 中路 Xbox（A小道下方标志木箱）
   addBlock(32, -41, 35.2, -37.8, 2.0, crateMat, true, 3.0);       // A 点双箱/三箱主箱
   addBlock(35.2, -41, 37.5, -38.8, 1.35, greenBoxMat, true, 3.0); // A 点矮绿箱
   addBlock(26.5, -45.5, 29.2, -42.8, 1.85, crateMat, true, 3.0);  // A 点忍者/默认箱
-  addBlock(44.5, -5.5, 48.5, 1.5, 1.65, blueCarMat, true, 0);     // A 大标志蓝车 (Blue Car!)
-  addBlock(35.5, -13, 38.5, -10, 1.65, greenBoxMat, true, 0);     // A 大中段木箱
+  addDust2Car(46.5, 0, -2.0, 0.14, 0x265480);                     // A 大标志 3D 蓝车 (Blue Car!)
+  addBlock(35.5, -13, 38.5, -10, 1.65, greenBoxMat, true, 0);     // A 大中段军用绿箱
   addBlock(-38, -33, -34.5, -29.5, 2.05, crateMat, true, 0.4);    // B 点中心双堆箱
   addBlock(-31.5, -39, -28.5, -36, 1.8, greenBoxMat, true, 0.4);  // B 点大箱 (Big Box)
-  addBlock(-48, -22, -44.2, -16.8, 1.55, blueCarMat, true, 0.4);  // B 点汽车 (B Car!)
+  addDust2Car(-46.2, 0.4, -19.5, -0.22, 0x526478);                // B 点 3D 汽车 (B Car!)
   addBlock(-9, -31, -6, -28.5, 1.75, crateMat, true, 0);          // CT 中路掩体箱
+
+  // 标志性沙漠棕榈树（T 家 / Top Mid / A 门外）
+  addPalmTree(-19, 3.0, 44, 6.8);
+  addPalmTree(9, 3.0, 45, 6.4);
+  addPalmTree(11, 1.6, 18, 6.0);
+  addPalmTree(23, 1.6, 36, 6.5);
 
   // 经典 Dust2 墙面红漆涂鸦路标
   addWallSign('← B', -18, 5.2, 34.15, 0);
@@ -1573,6 +1748,8 @@
     state.planting = false; state.plantProgress = 0; state.plantBeepStep = 0;
     state.defusing = false; state.defuseProgress = 0;
     state.botDefusing = null;
+    state.spectatingBomb = false;
+    state.spectateAngle = 0;
     state.reloading = false;
     state.velY = 0; state.grounded = true;
     setScopeLevel(0);
@@ -1610,6 +1787,9 @@
     state.phaseTimer = CONFIG.roundEndSec;
     state.planting = false;
     state.defusing = false;
+    state.spectatingBomb = false;
+    actionPrompt.classList.remove('show');
+    progressWrap.classList.remove('show');
     setScopeLevel(0);
 
     if (winnerSide === 'T') {
@@ -1808,13 +1988,25 @@
 
     if (state.hp <= 0) {
       state.hp = 0; state.alive = false;
+      state.planting = false; state.defusing = false;
       state.playerDeaths++;
       bot.profile.kills++;
       if (isHead) bot.profile.hs++;
       bot.profile.money = Math.min(CONFIG.maxMoney, bot.profile.money + (wep.killReward || 300));
-      updateVitalsHud();
+      setScopeLevel(0);
+      updateAllHud();
       addKillFeed(bot.name, bot.side, '你 (1v5)', state.playerSide, wep.name, isHead);
-      endRound(bot.side, '你被击杀', state.bombPlanted);
+
+      // 严格还原 CS2 规则：如果 T 已经下包后阵亡，CT 不能直接赢，必须去拆包！
+      if (state.playerSide === 'T' && state.bombPlanted) {
+        state.spectatingBomb = true;
+        state.spectateAngle = state.yaw;
+        gunPivot.visible = false;
+        elCrosshair.style.opacity = '0';
+        showToast('你已阵亡 · 观战中！CT 必须拆除 C4 才能获胜！');
+      } else {
+        endRound(bot.side, '你被击杀', state.bombPlanted);
+      }
     }
   }
 
@@ -2053,9 +2245,12 @@
         bot.mats[3].emissiveIntensity = Math.max(0, (bot.hitFlash / 0.14) * 0.6);
       } else bot.mats[3].emissiveIntensity = 0;
 
-      // 实时贴合 Dust2 真实地面高程（上下 A 斜坡、小道、B 高台无缝贴地）
+      // 实时贴合 Dust2 真实地面高程，并在装包 / 拆包时做出真实下蹲动作！
       const targetBotY = getFloorY(bot.root.position.x, bot.root.position.z);
       bot.root.position.y = THREE.MathUtils.lerp(bot.root.position.y, targetBotY, Math.min(1, 18 * dt));
+      const botCrouching = bot.plantProgress > 0 || state.botDefusing === bot;
+      bot.bodyPivot.position.y = THREE.MathUtils.lerp(bot.bodyPivot.position.y, botCrouching ? -0.46 : 0, Math.min(1, 14 * dt));
+      bot.bodyPivot.rotation.x = THREE.MathUtils.lerp(bot.bodyPivot.rotation.x, botCrouching ? 0.26 : 0, Math.min(1, 14 * dt));
 
       if (state.phase !== 'live') continue;
 
@@ -2420,8 +2615,8 @@
     const dt = Math.min((now - prevTime) / 1000, 0.05);
     prevTime = now;
 
-    // 1. 回合计时
-    if (state.locked || state.buyMenuOpen) {
+    // 1. 回合计时（观战拆弹期间即使松开锁定也持续推进！）
+    if (state.locked || state.buyMenuOpen || state.spectatingBomb) {
       if (state.phase === 'freeze') {
         state.phaseTimer -= dt;
         if (state.phaseTimer <= 0) {
@@ -2485,9 +2680,10 @@
       let showProg = state.reloading;
 
       if (state.phase === 'live' && state.playerSide === 'T' && state.hasC4 && !state.bombPlanted && siteHere) {
-        promptText = `你在 ${siteHere} 包点 — 长按 [E] 安装 C4 (${CONFIG.plantSec}s)`;
+        promptText = `你在 ${siteHere} 包点 — 长按 [E] 蹲下安装 C4 (${CONFIG.plantSec}s)`;
         if (holdingE) {
           state.planting = true;
+          state.crouching = true; // 严格还原 CS2：T 下包时自动蹲下！
           state.plantProgress += dt;
           const beepStep = Math.floor((state.plantProgress / CONFIG.plantSec) * 7);
           if (beepStep > state.plantBeepStep) {
@@ -2593,10 +2789,35 @@
       }
     } else {
       state.velocity.set(0, 0, 0);
+      // 下包期间保持蹲下姿态，非下包且未按蹲键时自动恢复站立
+      if (!state.planting) {
+        state.crouching = Boolean(state.keys['ControlLeft'] || state.keys['ControlRight'] || state.keys['KeyC']);
+      }
     }
 
-    state.eyeHeight = THREE.MathUtils.lerp(state.eyeHeight, state.crouching ? CONFIG.crouchEye : CONFIG.standEye, Math.min(1, 16 * dt));
-    camera.position.y = state.eyeHeight + state.playerFeetY;
+    // 阵亡后观战镜头（当 T 已下包但阵亡时，视角自动围绕 C4 观战 CT 拆弹或等待爆炸！）
+    if (state.spectatingBomb && state.bombPlanted) {
+      state.spectateAngle += dt * 0.45;
+      const camX = state.bombPos.x + Math.cos(state.spectateAngle) * 6.2;
+      const camZ = state.bombPos.z + Math.sin(state.spectateAngle) * 6.2;
+      camera.position.set(camX, state.bombPos.y + 3.8, camZ);
+      camera.lookAt(state.bombPos.x, state.bombPos.y + 0.6, state.bombPos.z);
+
+      // 观战时显示 CT 拆弹进度条与状态提示
+      if (state.botDefusing && state.botDefusing.alive) {
+        progressWrap.classList.add('show');
+        progressTitle.textContent = `⚠️ ${state.botDefusing.name} 正在拆除 C4…`;
+        progressFill.style.width = `${Math.min(100, (state.botDefusing.defuseProgress / CONFIG.defuseSec) * 100)}%`;
+        actionPrompt.textContent = '观战视角 · CT 正在拆弹！祈祷 C4 先爆炸！';
+      } else {
+        progressWrap.classList.remove('show');
+        actionPrompt.textContent = `观战视角 · 你已阵亡 — 等待 CT 拆弹或 C4 引爆 (${Math.max(0, state.bombTimer).toFixed(1)}s)`;
+      }
+      actionPrompt.classList.add('show');
+    } else {
+      state.eyeHeight = THREE.MathUtils.lerp(state.eyeHeight, state.crouching ? CONFIG.crouchEye : CONFIG.standEye, Math.min(1, 16 * dt));
+      camera.position.y = state.eyeHeight + state.playerFeetY;
+    }
 
     const spd = Math.hypot(state.velocity.x, state.velocity.z);
     if (state.locked && state.grounded && spd > 2.9 && !state.walking && !state.crouching) {
@@ -2621,9 +2842,11 @@
     state.recoilYaw = THREE.MathUtils.lerp(state.recoilYaw, 0, Math.min(1, 14 * dt));
     state.camRoll = THREE.MathUtils.lerp(state.camRoll, 0, Math.min(1, 13 * dt));
 
-    camera.rotation.y = state.yaw + state.recoilYaw;
-    camera.rotation.x = THREE.MathUtils.clamp(state.pitch + state.recoilPitch, -Math.PI / 2 + 0.04, Math.PI / 2 - 0.04);
-    camera.rotation.z = state.camRoll;
+    if (!state.spectatingBomb) {
+      camera.rotation.y = state.yaw + state.recoilYaw;
+      camera.rotation.x = THREE.MathUtils.clamp(state.pitch + state.recoilPitch, -Math.PI / 2 + 0.04, Math.PI / 2 - 0.04);
+      camera.rotation.z = state.camRoll;
+    }
 
     if (state.dmgFlash > 0) {
       state.dmgFlash = Math.max(0, state.dmgFlash - dt);
@@ -2705,7 +2928,7 @@
     for (const d of droppedWeapons) d.mesh.rotation.y += dt * 1.6;
 
     // 6. AI 人机、示踪线、粒子、雷达
-    if (state.locked) updateBots(dt);
+    if (state.locked || state.spectatingBomb) updateBots(dt);
     if (state.scoreboardOpen) renderScoreboard();
 
     for (let i = tracers.length - 1; i >= 0; i--) {
