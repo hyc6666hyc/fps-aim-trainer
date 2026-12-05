@@ -1640,6 +1640,10 @@
         defuseProgress: 0,
         plantProgress: 0,
         stepTimer: 0.1 + Math.random() * 0.28,
+        soundCooldown: 0,
+        hurtAlertTimer: 0,
+        lookTargetYaw: null,
+        lookTimer: 0,
       };
       hitMeshes.forEach((m) => { m.userData.bot = bot; });
       bot.path = findPath(nearestWaypoint(cfg.x, cfg.z, root.position.y), cfg.goal);
@@ -1647,17 +1651,30 @@
     });
   }
 
-  function alertBotsBySound(origin, radius) {
+  function rotateAngleTowards(cur, target, maxStep) {
+    let diff = target - cur;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) <= maxStep) return target;
+    return cur + Math.sign(diff) * maxStep;
+  }
+
+  function alertBotsBySound(origin, radius, isGunshot = false) {
     if (state.phase !== 'live') return;
     for (const b of bots) {
-      if (!b.alive || b.seenPlayer) continue;
+      if (!b.alive || b.seenPlayer || b.soundCooldown > 0) continue;
       const d = Math.hypot(b.root.position.x - origin.x, b.root.position.z - origin.z);
       if (d <= radius) {
+        // 真实人类听声反应：带冷却与方向误差平滑转头，绝不隔墙精确锁人或全图透视追杀！
+        b.soundCooldown = isGunshot ? 2.8 : 3.6;
         const dx = origin.x - b.root.position.x;
         const dz = origin.z - b.root.position.z;
-        b.root.rotation.y = Math.atan2(dx, dz);
-        if (!state.bombPlanted && b.path.length === 0 && Math.random() < 0.45) {
-          b.path = findPath(nearestWaypoint(b.root.position.x, b.root.position.z, b.root.position.y), nearestWaypoint(origin.x, origin.z, origin.y - 1.5));
+        b.lookTargetYaw = Math.atan2(dx, dz) + (Math.random() - 0.5) * 0.48;
+        b.lookTimer = 1.6;
+        if (!state.bombPlanted && b.path.length === 0 && d <= radius * 0.72 && Math.random() < (isGunshot ? 0.28 : 0.18)) {
+          const fuzzX = origin.x + (Math.random() - 0.5) * 7;
+          const fuzzZ = origin.z + (Math.random() - 0.5) * 7;
+          b.path = findPath(nearestWaypoint(b.root.position.x, b.root.position.z, b.root.position.y), nearestWaypoint(fuzzX, fuzzZ, origin.y - 1.5));
         }
       }
     }
@@ -2257,7 +2274,7 @@
     updateWeaponHud();
 
     playGunSound(w, 1.0);
-    alertBotsBySound(camera.position, w.suppressed ? 16 : 44);
+    alertBotsBySound(camera.position, w.suppressed ? 11 : 22, true);
 
     const spreadRad = getCurrentSpreadRad();
     camera.getWorldDirection(shootDir);
@@ -2364,6 +2381,10 @@
         else showToast(`全歼敌人！快去 ${state.bombSite} 点长按 E 拆弹！`);
       }
     } else {
+      // 被从侧面/背后击中未死时，平滑转身寻找攻击方向（而非无视或瞬间锁头）
+      bot.hurtAlertTimer = 2.6;
+      bot.lookTargetYaw = Math.atan2(camera.position.x - bot.root.position.x, camera.position.z - bot.root.position.z);
+      bot.lookTimer = 2.2;
       playTone(340, 0.055, 0.2, 'triangle', 140);
     }
   }
@@ -2486,17 +2507,28 @@
 
       if (state.phase !== 'live') continue;
 
+      if (bot.soundCooldown > 0) bot.soundCooldown -= dt;
+      if (bot.hurtAlertTimer > 0) bot.hurtAlertTimer -= dt;
+      if (bot.lookTimer > 0) bot.lookTimer -= dt;
+
       const botEye = new THREE.Vector3(bot.root.position.x, bot.root.position.y + 1.55, bot.root.position.z);
       const botMuzzle = new THREE.Vector3(bot.root.position.x, bot.root.position.y + 1.32, bot.root.position.z);
-      // 必须人机视线 AND 真实枪口位置均无箱子/墙体遮挡，才允许锁定开火！
-      const canSee = state.alive && hasLineOfSight(botEye, playerEye) && hasLineOfSight(botMuzzle, playerEye);
+      const toPlayerX = playerEye.x - bot.root.position.x;
+      const toPlayerZ = playerEye.z - bot.root.position.z;
+      const distXZ = Math.hypot(toPlayerX, toPlayerZ);
+      // 真实人类 130° 前方视野锥（±65°），静步摸背不会触发 360° 透视秒转身！
+      const facingDot = distXZ > 0.01
+        ? (Math.sin(bot.root.rotation.y) * toPlayerX + Math.cos(bot.root.rotation.y) * toPlayerZ) / distXZ
+        : 1;
+      const inVisionCone = facingDot > 0.42 || distXZ < 1.35 || bot.hurtAlertTimer > 0;
+      // 必须处于视野锥内 + 眼睛与真实枪口同时无遮挡，才允许发现并锁定玩家！
+      const canSee = state.alive && inVisionCone && hasLineOfSight(botEye, playerEye) && hasLineOfSight(botMuzzle, playerEye);
       bot.seenPlayer = canSee;
 
       if (canSee) {
         bot.spotTimer += dt;
-        const dx = playerEye.x - bot.root.position.x;
-        const dz = playerEye.z - bot.root.position.z;
-        bot.root.rotation.y = Math.atan2(dx, dz);
+        const targetYaw = Math.atan2(toPlayerX, toPlayerZ);
+        bot.root.rotation.y = rotateAngleTowards(bot.root.rotation.y, targetYaw, 6.2 * dt);
 
         if (state.botDefusing === bot) { state.botDefusing = null; bot.defuseProgress = 0; }
 
@@ -2510,8 +2542,11 @@
         resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius, bot.root.position.y);
         tickBotFootstep(bot, sPrevX, sPrevZ, dt, diff.moveSpeed);
 
+        const aimDot = distXZ > 0.01
+          ? (Math.sin(bot.root.rotation.y) * toPlayerX + Math.cos(bot.root.rotation.y) * toPlayerZ) / distXZ
+          : 1;
         bot.fireCooldown -= dt;
-        if (bot.spotTimer >= diff.reaction && bot.fireCooldown <= 0) {
+        if (aimDot > 0.86 && bot.spotTimer >= diff.reaction && bot.fireCooldown <= 0) {
           // 急停横移后用真实枪口重新校验视线，绝不允许隔箱/隔墙开枪！
           botEye.set(bot.root.position.x, bot.root.position.y + 1.55, bot.root.position.z);
           botMuzzle.set(bot.root.position.x, bot.root.position.y + 1.32, bot.root.position.z);
@@ -2557,7 +2592,8 @@
         continue;
       }
 
-      bot.spotTimer = Math.max(0, bot.spotTimer - dt * 2);
+      // 脱离视线后迅速清空反应计时，防止玩家躲掩体再探头时被 0 秒提前枪秒杀
+      bot.spotTimer = Math.max(0, bot.spotTimer - dt * 5.0);
 
       if (bot.side === 'T' && state.bombDropped && !state.bombPlanted) {
         const dC4 = Math.hypot(bot.root.position.x - state.bombPos.x, bot.root.position.z - state.bombPos.z);
@@ -2622,7 +2658,11 @@
           resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius, bot.root.position.y);
         }
       } else {
-        bot.root.rotation.y += Math.sin(performance.now() * 0.001 + bot.id) * 0.5 * dt;
+        if (bot.lookTimer > 0 && bot.lookTargetYaw !== null) {
+          bot.root.rotation.y = rotateAngleTowards(bot.root.rotation.y, bot.lookTargetYaw, 4.5 * dt);
+        } else {
+          bot.root.rotation.y += Math.sin(performance.now() * 0.001 + bot.id) * 0.5 * dt;
+        }
       }
       tickBotFootstep(bot, mPrevX, mPrevZ, dt, diff.moveSpeed);
     }
@@ -3095,7 +3135,7 @@
       if (state.footstepTimer <= 0) {
         state.footstepTimer = 0.36;
         playFootstepSound();
-        alertBotsBySound(camera.position, 18);
+        alertBotsBySound(camera.position, 12, false);
       }
     } else state.footstepTimer = 0.1;
 
