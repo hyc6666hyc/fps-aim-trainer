@@ -392,6 +392,66 @@
     src.start(now);
   }
 
+  // 3D 立体声定位人机脚步声（距离衰减 + 左右声道听声辨位，还原 CS2 听脚步架枪体验！）
+  function playBotFootstepSound(botPos) {
+    if (!state.soundEnabled || !state.locked) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const dx = botPos.x - camera.position.x;
+    const dy = (botPos.y + 0.5) - camera.position.y;
+    const dz = botPos.z - camera.position.z;
+    const dist = Math.hypot(dx, dy, dz);
+    const maxHearDist = 25;
+    if (dist > maxHearDist) return;
+
+    const vol = Math.pow(1 - dist / maxHearDist, 1.45) * 0.36;
+    if (vol < 0.008) return;
+
+    const now = audioCtx.currentTime;
+    const distXZ = Math.hypot(dx, dz);
+    const rgtX = Math.cos(state.yaw);
+    const rgtZ = -Math.sin(state.yaw);
+    const panVal = distXZ > 0.25 ? THREE.MathUtils.clamp((dx * rgtX + dz * rgtZ) / distXZ, -1, 1) : 0;
+
+    let outNode = audioCtx.destination;
+    if (typeof audioCtx.createStereoPanner === 'function') {
+      const panner = audioCtx.createStereoPanner();
+      panner.pan.setValueAtTime(panVal, now);
+      panner.connect(audioCtx.destination);
+      outNode = panner;
+    }
+
+    // 1. 沙石/水泥摩擦鞋底声
+    const dur = 0.062;
+    const len = Math.floor(audioCtx.sampleRate * dur);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.34));
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 720 + Math.random() * 220;
+    bp.Q.value = 0.9;
+    const ng = audioCtx.createGain();
+    ng.gain.setValueAtTime(vol, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(bp).connect(ng).connect(outNode);
+    src.start(now);
+
+    // 2. 低频脚跟闷响（隔墙/近处也能清晰听出脚步节奏）
+    const osc = audioCtx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(118 + Math.random() * 16, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.05);
+    const tg = audioCtx.createGain();
+    tg.gain.setValueAtTime(vol * 0.65, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.052);
+    osc.connect(tg).connect(outNode);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+
   function playGunSound(wep, volScale = 1.0) {
     if (!state.soundEnabled) return;
     ensureAudio();
@@ -1577,6 +1637,7 @@
         fallAngle: 0,
         defuseProgress: 0,
         plantProgress: 0,
+        stepTimer: 0.1 + Math.random() * 0.28,
       };
       hitMeshes.forEach((m) => { m.userData.bot = bot; });
       bot.path = findPath(nearestWaypoint(cfg.x, cfg.z, root.position.y), cfg.goal);
@@ -2327,6 +2388,20 @@
     return aiRay.intersectObjects(bulletEnvMeshes, false).length === 0;
   }
 
+  function tickBotFootstep(bot, prevX, prevZ, dt, speedRef) {
+    const moved = Math.hypot(bot.root.position.x - prevX, bot.root.position.z - prevZ);
+    if (moved > 0.35 * dt) {
+      const pace = Math.max(0.55, Math.min(1.25, moved / Math.max(0.001, speedRef * dt)));
+      bot.stepTimer -= dt * pace;
+      if (bot.stepTimer <= 0) {
+        bot.stepTimer = 0.34 + Math.random() * 0.06;
+        playBotFootstepSound(bot.root.position);
+      }
+    } else {
+      bot.stepTimer = Math.min(bot.stepTimer, 0.12);
+    }
+  }
+
   function updateBots(dt) {
     const diff = DIFFICULTIES[state.difficulty] || DIFFICULTIES.normal;
     const playerEye = camera.position;
@@ -2369,9 +2444,11 @@
         if (bot.strafeTimer <= 0) { bot.strafeDir *= -1; bot.strafeTimer = 0.65 + Math.random() * 0.9; }
         const sideX = Math.cos(bot.root.rotation.y) * bot.strafeDir;
         const sideZ = -Math.sin(bot.root.rotation.y) * bot.strafeDir;
+        const sPrevX = bot.root.position.x, sPrevZ = bot.root.position.z;
         bot.root.position.x += sideX * (diff.moveSpeed * 0.42) * dt;
         bot.root.position.z += sideZ * (diff.moveSpeed * 0.42) * dt;
         resolveHorizontalCollision(bot.root.position, CONFIG.playerRadius, bot.root.position.y);
+        tickBotFootstep(bot, sPrevX, sPrevZ, dt, diff.moveSpeed);
 
         bot.fireCooldown -= dt;
         if (bot.spotTimer >= diff.reaction && bot.fireCooldown <= 0) {
@@ -2454,6 +2531,7 @@
         }
       }
 
+      const mPrevX = bot.root.position.x, mPrevZ = bot.root.position.z;
       if (bot.path.length > 0) {
         const wp = wpMap[bot.path[0]];
         if (wp) {
@@ -2481,6 +2559,7 @@
       } else {
         bot.root.rotation.y += Math.sin(performance.now() * 0.001 + bot.id) * 0.5 * dt;
       }
+      tickBotFootstep(bot, mPrevX, mPrevZ, dt, diff.moveSpeed);
     }
   }
 
