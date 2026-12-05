@@ -122,7 +122,7 @@
     standEye: 1.62,
     crouchEye: 1.08,
     playerRadius: 0.46,
-    jumpVel: 5.6,
+    jumpVel: 6.85,
     gravity: 15.8,
     freezeSec: 8.0,
     buyWindowSec: 25.0,
@@ -816,17 +816,31 @@
     overpassCeilings.push({ x1, z1, x2, z2, ceilingY: yTop - thickness });
   }
 
-  // 查询任意 (x, z) 位置的真实地面高程（支持 A 小道 / CT 下穿隧道双层立体结构！）
-  function getFloorY(x, z, currentY = null) {
+  // 查询任意 (x, z) 位置的真实地面高程（支持 A 小道 / CT 下穿隧道双层立体结构 + 玩家跳箱子站立！）
+  function getFloorY(x, z, currentY = null, includeCrates = false) {
+    let baseY = 0;
     for (let i = floorZones.length - 1; i >= 0; i--) {
       const f = floorZones[i];
       if (x >= f.x1 && x <= f.x2 && z >= f.z1 && z <= f.z2) {
         const zy = f.yAt(x, z);
         if (f.isOverpass && currentY !== null && zy > currentY + 0.85) continue;
-        return zy;
+        baseY = zy;
+        break;
       }
     }
-    return 0;
+    if (includeCrates) {
+      const pad = CONFIG.playerRadius * 0.72;
+      const stepAllowance = (!state.grounded && state.crouching) ? 0.36 : 0.20;
+      for (const b of wallColliders) {
+        if (!b.isCrate) continue;
+        if (x >= b.minX - pad && x <= b.maxX + pad && z >= b.minZ - pad && z <= b.maxZ + pad) {
+          if (currentY === null || b.maxY <= currentY + stepAllowance) {
+            if (b.maxY > baseY) baseY = b.maxY;
+          }
+        }
+      }
+    }
+    return baseY;
   }
 
   // 添加墙体/掩体箱（自动适配底部高度）
@@ -904,6 +918,7 @@
   const bTunRoof = new THREE.Mesh(new THREE.BoxGeometry(13, 0.5, 24), darkWallMat);
   bTunRoof.position.set(-27, 5.0, 3.5);
   scene.add(bTunRoof);
+  bulletEnvMeshes.push(bTunRoof);
   [-4, 4, 11].forEach((lz) => {
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 0.45), new THREE.MeshBasicMaterial({ color: 0xffd580 }));
     lamp.position.set(-27, 4.7, lz);
@@ -921,6 +936,7 @@
   const bDoor1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.4, 1.9), doorMat);
   bDoor1.position.set(-15.6, 2.0, -16.2); bDoor1.rotation.y = 0.55;
   scene.add(bDoor1);
+  bulletEnvMeshes.push(bDoor1);
 
   // --- 中门（Mid Doors：两侧墙体严丝合缝无任何空白，仅正中紧实双开木门！） ---
   addBlock(-16, -15, -2.0, -13.4, 7.0, sandstoneMat);             // 中门西墙（紧贴左门框）
@@ -936,6 +952,7 @@
   const midDoorTop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.8, 1.8), sandstoneMat);
   midDoorTop.position.set(-0.5, 5.6, -14.2);
   scene.add(midDoorTop);
+  bulletEnvMeshes.push(midDoorFlapL, midDoorFlapR, midDoorTop);
 
   // --- 东侧大楼 + 紧凑 A 门小黑屋 + 真实 L 型 A 大拐角遮挡（出 A 门第一眼被拐角楼挡住，绝对看不到蓝车！） ---
   addBlock(9.5, 8, 14.5, 21, 8.2, plasterMat);                    // A 小道与 A 门外之间的大楼
@@ -960,49 +977,55 @@
   const longDoorTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.5, 3.2), darkWallMat);
   longDoorTop.position.set(22.2, 5.2, 12.0);
   scene.add(longDoorTop);
+  bulletEnvMeshes.push(longRoof, longDoor1, longDoor2, longDoorTop);
 
-  // CT 出生点北墙 + A 小道防漏高墙（完全隔断 A 小道与警家视野）+ 下穿隧道结构（1:1 还原实景图！）
+  // CT 出生点北墙 + A 小道防漏高墙（彻底封死中门东墙至 A 小道拐角接缝，不漏一丝缝给警家！）+ 下穿隧道结构
   addBlock(4, -27.5, 16.6, -26.5, 7.2, sandstoneMat);             // CT 出生点北墙
-  addBlock(16.0, -33, 16.8, -24, 7.2, sandstoneMat);              // A 点西侧后高墙
-  addBlock(4.0, -17.3, 16.5, -16.5, 7.2, sandstoneMat);           // A 小道阶梯北侧封墙（完全挡住警家看小道！）
-  // A 小道高架桥西侧高墙（y=2.36..7.0m）：上方彻底遮挡警家视野，下方 y=0..2.36m 留空供 CT 从警家下穿回防 A 点！
-  addBlock(15.9, -24.4, 16.6, -16.5, 4.65, sandstoneMat, false, 2.36);
-  // A 小道阶梯东侧药店高墙（实景图左侧带绿色 PHARMACIE 牌子的墙面）
-  addBlock(21.3, -16.5, 22.0, -11.5, 7.2, plasterMat);
-  // A 包点南侧水泥挡土墙 & A 斜坡西侧挡土护栏（实景图中央经典水泥台边，高台上方可直接走过，下方拦住低地）
+  addBlock(15.8, -33, 16.8, -23.8, 7.2, sandstoneMat);            // A 点西侧后高墙（与高架桥西墙重叠无接缝）
+  addBlock(3.5, -17.3, 4.4, -13.0, 7.2, sandstoneMat);            // 封死中门东墙与 A 小道直廊北端之间原 1.5m 缝隙！
+  addBlock(3.5, -17.3, 16.7, -16.4, 7.2, sandstoneMat);           // A 小道阶梯北侧封墙（完全挡住警家看小道！）
+  // A 小道高架桥西侧高墙（y=2.34..7.2m）：上方彻底遮挡警家视野无接缝，下方 y=0..2.34m 留空供 CT 下穿回防 A 点！
+  addBlock(15.8, -24.6, 16.7, -16.2, 4.86, sandstoneMat, false, 2.34);
+  // A 小道阶梯东侧药店高墙（实景图左侧带绿色 PHARMACIE 牌子的墙面，与拐角大楼重叠无接缝）
+  addBlock(21.3, -16.6, 22.0, -11.2, 7.2, plasterMat);
+  // A 包点南侧水泥挡土墙、隧道南壁 & A 斜坡西侧挡土护栏（高台上方可直接走过，下方封严隧道与低地）
   addBlock(16.5, -24.4, 26.0, -23.7, 2.7, sandstoneMat, false, 0);
+  addBlock(16.5, -17.0, 21.5, -16.3, 2.7, sandstoneMat, false, 0);
   addBlock(25.5, -24.0, 26.1, -16.5, 2.35, sandstoneMat, false, 0);
   // A 小道高架桥东侧低沿（视觉护栏，可向下观察电梯位/A 斜坡或直接跳下）
   const shortCurb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 7.5), darkWallMat);
   shortCurb.position.set(21.34, 2.88, -20.25);
   scene.add(shortCurb);
-  addBlock(4, -13, 4.45, 3, 0.92, darkWallMat, true, 2.0);        // A 小道俯瞰中路护栏矮墙
+  bulletEnvMeshes.push(shortCurb);
+  addBlock(4, -13.2, 4.45, 3, 0.92, darkWallMat, true, 2.0);      // A 小道俯瞰中路护栏矮墙（无缝衔接中门东墙）
 
-  // ==================== 3. 紧凑 Dust2 经典掩体（暗道左箱 / Xbox / 实景图 A 箱 & 电梯位箱 / 3D 蓝车 / B 箱） ====================
-  addBlock(-4.45, 16.5, -2.25, 18.9, 1.30, crateMat, true, 1.0);  // 中路暗道(Suicide)左半边经典木箱（右侧留宽通道直走！）
-  addBlock(0.6, -4.5, 3.2, -1.8, 1.9, crateMat, true, 0.6);       // 中路 Xbox
+  // ==================== 3. 紧凑 Dust2 经典掩体（均可真实跳上站立！含暗道左箱 / Xbox / A 箱 / 电梯位箱） ====================
+  addBlock(-4.45, 16.5, -2.25, 18.9, 1.30, crateMat, true, 1.0);  // 中路暗道(Suicide)左半边经典木箱（可跳上！）
+  addBlock(0.6, -4.5, 3.2, -1.8, 1.65, crateMat, true, 0.6);      // 中路 Xbox（可从斜坡跳上并直接跳上 A 小道！）
   // 严格按实景图还原 A 包点中心双箱、右侧单箱、后排忍者箱与台下电梯位箱！
-  addBlock(22.2, -27.2, 24.4, -25.0, 1.55, crateMat, true, 2.7);  // A 点前排主双箱
-  addBlock(24.4, -26.8, 25.8, -25.2, 1.15, greenBoxMat, true, 2.7);// A 点前排矮箱
-  addBlock(26.4, -26.8, 28.0, -25.2, 1.45, crateMat, true, 2.7);  // A 点右侧斜坡箱
-  addBlock(18.5, -31.8, 20.8, -29.8, 1.85, crateMat, true, 2.7);  // A 点后排默认/忍者箱
-  addBlock(21.7, -23.7, 23.0, -22.3, 1.15, crateMat, true, 0);    // A 点台下电梯位箱 (Elevator!)
+  addBlock(22.2, -27.2, 24.4, -25.0, 1.48, crateMat, true, 2.7);  // A 点前排主双箱（蹲跳/跳上可架枪）
+  addBlock(24.4, -26.8, 25.8, -25.2, 1.15, greenBoxMat, true, 2.7);// A 点前排矮箱（轻松跳上）
+  addBlock(26.4, -26.8, 28.0, -25.2, 1.38, crateMat, true, 2.7);  // A 点右侧斜坡箱（轻松跳上）
+  addBlock(18.5, -31.8, 20.8, -29.8, 1.55, crateMat, true, 2.7);  // A 点后排默认/忍者箱
+  addBlock(21.7, -23.7, 23.0, -22.3, 1.30, crateMat, true, 0);    // A 点台下电梯位箱 (Elevator! 可跳上并再跳上 A 包点!)
   // A 斜坡顶部经典绿色油桶 & 东侧灰铁滑门装饰（还原实景图细节）
   [29.8, 30.7].forEach((bx) => {
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.95, 12), greenBoxMat);
     barrel.position.set(bx, 2.7 + 0.48, -24.4); barrel.castShadow = true;
     scene.add(barrel);
+    bulletEnvMeshes.push(barrel);
   });
   const aGate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.2, 4.6), new THREE.MeshStandardMaterial({ color: 0x7c858e, roughness: 0.72, metalness: 0.35 }));
   aGate.position.set(32.85, 2.7 + 1.6, -25.8);
   scene.add(aGate);
+  bulletEnvMeshes.push(aGate);
 
   addDust2Car(31.2, 0, -5.0, 0.12, 0x265480);                     // A 大蓝车（必须绕过 A 大拐角才看得到！）
-  addBlock(26.8, 14.4, 29.2, 16.6, 1.75, greenBoxMat, true, 0);   // A 大蓝箱掩体 (Long Blue Box!)
-  addBlock(-25.5, -22.5, -22.8, -19.8, 1.95, crateMat, true, 0.4);// B 点中心双堆箱
-  addBlock(-21.2, -27.5, -18.8, -25.2, 1.7, greenBoxMat, true, 0.4);// B 点大箱
+  addBlock(26.8, 14.4, 29.2, 16.6, 1.52, greenBoxMat, true, 0);   // A 大蓝箱掩体 (Long Blue Box! 可跳上!)
+  addBlock(-25.5, -22.5, -22.8, -19.8, 1.55, crateMat, true, 0.4);// B 点中心双堆箱（可蹲跳上去！）
+  addBlock(-21.2, -27.5, -18.8, -25.2, 1.48, greenBoxMat, true, 0.4);// B 点大箱（可跳上！）
   addDust2Car(-31.2, 0.4, -14.2, -0.18, 0x526478);                // B 点汽车
-  addBlock(-10.5, -24.0, -8.2, -21.8, 1.65, crateMat, true, 0);   // CT 中路掩体箱
+  addBlock(-10.5, -24.0, -8.2, -21.8, 1.48, crateMat, true, 0);   // CT 中路掩体箱（可跳上！）
 
   // 沙漠棕榈树（含 A 包点后方三棵经典棕榈树，还原实景图！）
   addPalmTree(-13, 2.8, 30, 5.8);
@@ -1101,13 +1124,14 @@
     return '中路 (Middle)';
   }
 
-  function resolveHorizontalCollision(pos, radius, feetY = 0) {
+  function resolveHorizontalCollision(pos, radius, feetY = 0, crouchJump = false) {
     pos.x = THREE.MathUtils.clamp(pos.x, -33 + radius, 33 - radius);
     pos.z = THREE.MathUtils.clamp(pos.z, -33 + radius, 33 - radius);
     for (let pass = 0; pass < 2; pass++) {
       for (const b of wallColliders) {
-        // 可站上矮箱子，且可从悬空门楣(如 T 家暗道上方挡墙)下方直接穿行！
-        if (feetY >= b.maxY - 0.15 || feetY + 1.75 <= b.minY) continue;
+        // 可跳上站立箱子（支持蹲跳上高箱），且可从悬空门楣 / A 小道高架桥下方直接穿行！
+        const topMargin = b.isCrate ? (crouchJump ? 0.36 : 0.20) : 0.15;
+        if (feetY >= b.maxY - topMargin || feetY + 1.75 <= b.minY) continue;
         const cx = Math.max(b.minX, Math.min(pos.x, b.maxX));
         const cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
         const dx = pos.x - cx;
@@ -2281,17 +2305,25 @@
     }
   }
 
-  // ==================== AI 视线与决策（适配 1:1 Dust2 真实地形高程！） ====================
+  // ==================== AI 视线与决策（严格双向射线防穿墙 + 真实子弹碰撞检测！） ====================
   const aiRay = new THREE.Raycaster();
   const aiVec = new THREE.Vector3();
+  const aiVecRev = new THREE.Vector3();
 
   function hasLineOfSight(fromPos, toPos) {
     aiVec.subVectors(toPos, fromPos);
     const dist = aiVec.length();
     if (dist > 74) return false;
+    if (dist < 0.08) return true;
     aiVec.divideScalar(dist);
+    // 正向射线（极小余量 0.04m，彻底杜绝玩家贴掩体/薄墙时提前截断穿墙！）
     aiRay.set(fromPos, aiVec);
-    aiRay.far = dist - 0.35;
+    aiRay.far = dist - 0.04;
+    if (aiRay.intersectObjects(bulletEnvMeshes, false).length > 0) return false;
+    // 反向射线（防止任一方紧贴墙体时 FrontSide 背面剔除漏判穿墙！）
+    aiVecRev.copy(aiVec).negate();
+    aiRay.set(toPos, aiVecRev);
+    aiRay.far = dist - 0.04;
     return aiRay.intersectObjects(bulletEnvMeshes, false).length === 0;
   }
 
@@ -2343,6 +2375,12 @@
 
         bot.fireCooldown -= dt;
         if (bot.spotTimer >= diff.reaction && bot.fireCooldown <= 0) {
+          // 急停横移后重新校验真实视线，绝不允许横移进掩体后隔墙开枪！
+          botEye.set(bot.root.position.x, bot.root.position.y + 1.55, bot.root.position.z);
+          if (!hasLineOfSight(botEye, playerEye)) {
+            bot.seenPlayer = false;
+            continue;
+          }
           const wep = CS_WEAPONS[bot.weaponId] || CS_WEAPONS.ak47;
           bot.fireCooldown = (wep.isSniper ? 1.45 : diff.fireInterval) * (0.85 + Math.random() * 0.4);
           const dist = botEye.distanceTo(playerEye);
@@ -2355,12 +2393,22 @@
           dir.z += (Math.random() - 0.5) * err;
           dir.normalize();
 
+          // 真实子弹弹道碰墙检测：若该发子弹打中墙体/箱子，则火星四溅且绝不穿墙伤人！
+          aiRay.set(botEye, dir);
+          aiRay.far = dist + 0.25;
+          const wallHits = aiRay.intersectObjects(bulletEnvMeshes, false);
+          if (wallHits.length > 0 && wallHits[0].distance < dist - 0.12) {
+            spawnTracer(botEye.clone().add(new THREE.Vector3(0, -0.22, 0)), wallHits[0].point, 0xf97316);
+            spawnParticles(wallHits[0].point, 0xd4c09a, 4);
+            continue;
+          }
+
           const aimEnd = botEye.clone().addScaledVector(dir, dist);
-          spawnTracer(botEye.clone().add(new THREE.Vector3(0, -0.25, 0)), aimEnd, 0xf97316);
+          spawnTracer(botEye.clone().add(new THREE.Vector3(0, -0.22, 0)), aimEnd, 0xf97316);
 
           const missDist = aimEnd.distanceTo(playerEye);
-          if (missDist < 0.62) {
-            const isHead = missDist < 0.16 && Math.random() < 0.36;
+          if (missDist < 0.52) {
+            const isHead = missDist < 0.15 && Math.random() < 0.36;
             damagePlayer(wep.dmg * diff.dmgScale, isHead, bot);
           }
         }
@@ -2823,21 +2871,22 @@
       }
 
       const prevX = camera.position.x, prevZ = camera.position.z;
+      const airCrouch = !state.grounded && state.crouching;
       camera.position.x += state.velocity.x * dt;
       camera.position.z += state.velocity.z * dt;
-      resolveHorizontalCollision(camera.position, CONFIG.playerRadius, state.playerFeetY);
+      resolveHorizontalCollision(camera.position, CONFIG.playerRadius, state.playerFeetY, airCrouch);
 
-      // 防止玩家从低地直接穿台阶爬上 1.3m+ 的高墙（同时支持穿过 A 小道下方隧道！）
-      const nextFloorY = getFloorY(camera.position.x, camera.position.z, state.playerFeetY);
+      // 防止玩家从低地直接穿台阶爬上高墙（同时支持穿过 A 小道下方隧道 & 真实跳跃/蹲跳上箱子！）
+      const nextFloorY = getFloorY(camera.position.x, camera.position.z, state.playerFeetY, true);
       if (nextFloorY > state.playerFeetY + 0.95) {
         camera.position.x = prevX;
         camera.position.z = prevZ;
       }
 
-      const groundY = getFloorY(camera.position.x, camera.position.z, state.playerFeetY);
+      const groundY = getFloorY(camera.position.x, camera.position.z, state.playerFeetY, true);
       if (state.grounded) {
         if (state.playerFeetY > groundY + 0.45) {
-          // 从高台（如 A 点/小道向电梯位、T 家向暗道）跳下/掉落
+          // 从高台或箱子边缘跳下/掉落
           state.grounded = false;
           state.velY = 0;
         } else {
@@ -2857,7 +2906,7 @@
             }
           }
         }
-        if (state.playerFeetY <= groundY) {
+        if (state.playerFeetY <= groundY && state.velY <= 2.4) {
           state.playerFeetY = groundY;
           state.velY = 0;
           state.grounded = true;
