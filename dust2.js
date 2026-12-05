@@ -826,170 +826,163 @@
     return mesh;
   }
 
-  // ==================== 1. Dust2 真实地形高程与坡道 ====================
-  // T 出生点高台 (y = 3.0m) + 真实 CS2 Suicide 跳下暗道 (y = 1.6m 凹槽，从 T 家高台直接跳下!) + 东西坡
-  addPlatform(-24, 34, 12, 49, 3.0, platFloorMat);                // T Spawn 高台
-  addPlatform(-7, 22, 1, 34, 1.6, darkWallMat);                   // Suicide 暗道凹槽（跳下才能架中门！）
-  addRamp(-34, 34, -24, 46, 1.8, 3.0, 'E', platFloorMat);         // T家 -> B外西坡
-  addRamp(12, 28, 22, 42, 1.6, 3.0, 'W', platFloorMat);           // T家 -> A门外东坡
+  // ==================== 1. 紧凑写实 68m x 68m CS2 Dust2 高程与坡道（真实交火距离！） ====================
+  // T 出生点高台 (y = 2.8m) -> 开局直走直接跳下 Suicide 暗道 (y = 1.0m)，无需绕路！
+  addPlatform(-16, 24, 10, 33, 2.8, platFloorMat);                // T Spawn 高台
+  addPlatform(-4.5, 14, 0.5, 24, 1.0, darkWallMat);               // Suicide 暗道凹槽（开局正前方直跳！）
+  addRamp(-23, 23, -16, 32, 1.6, 2.8, 'E', platFloorMat);         // T家 -> B外西坡
+  addRamp(10, 21, 16, 31, 1.4, 2.8, 'W', platFloorMat);           // T家 -> A门外东坡
 
-  // 中路 Top Mid (y = 1.6m) -> 中路斜坡下至 Mid Doors (y = 0.0m)
-  addPlatform(-18, 6, 14, 22, 1.6, platFloorMat);                 // Top Mid
-  addRamp(-14, -20, 6, 6, 0.0, 1.6, 'S', sandFloorMat);           // Mid 中路斜坡（南高北低！）
+  // 中路 Top Mid (y = 1.2m) -> 中路斜坡下至 Mid Doors (y = 0.0m)
+  addPlatform(-11, 5, 9, 14, 1.2, platFloorMat);                  // Top Mid
+  addRamp(-9, -14, 4, 5, 0.0, 1.2, 'S', sandFloorMat);            // Mid 中路斜坡
 
-  // A 小道 Catwalk (y = 2.4m) + 上 A 小道楼梯 + 上 A 点阶梯 (y = 2.4m -> 3.0m)
-  addRamp(6, 2, 14, 10, 1.6, 2.4, 'N', platFloorMat);             // Top Mid 上 A 小道
-  addPlatform(6, -24, 14, 2, 2.4, platFloorMat);                  // A 小道直廊 (高于中路!)
-  addRamp(14, -26, 24, -18, 2.4, 3.0, 'E', platFloorMat);         // A 小道转角上 A 点阶梯
-  addPlatform(24, -32, 32, -18, 3.0, platFloorMat);               // Short A 入口平台
+  // A 小道 Catwalk (y = 2.0m) + 上小道楼梯 + Short A 上 A 点阶梯 (y = 2.0m -> 2.6m)
+  addRamp(4, 3, 9.5, 9, 1.2, 2.0, 'N', platFloorMat);             // Top Mid 上 A 小道
+  addPlatform(4, -16, 9.5, 3, 2.0, platFloorMat);                 // A 小道直廊（紧贴中路高出！）
+  addRamp(9.5, -19, 18, -13, 2.0, 2.6, 'E', platFloorMat);        // A 小道转角上 A 点阶梯
+  addPlatform(18, -22, 24, -13, 2.6, platFloorMat);               // Short A 入口平台
 
-  // A 点包点高台 (y = 3.0m) + A 大斜坡 A Ramp (y = 0.0m -> 3.0m)
-  addPlatform(24, -49, 49, -32, 3.0, platFloorMat);               // A Site + Goose 高台
-  addRamp(32, -32, 49, -18, 0.0, 3.0, 'N', platFloorMat);         // A 大斜坡 (A Ramp!)
+  // A 点包点高台 (y = 2.6m) + A 大斜坡 A Ramp (y = 0.0m -> 2.6m)
+  addPlatform(18, -33, 33, -22, 2.6, platFloorMat);               // A Site + Goose 高台
+  addRamp(24, -22, 33, -14, 0.0, 2.6, 'N', platFloorMat);         // A 大斜坡 (A Ramp!)
 
-  // A 门小黑屋 (y = 1.6m) -> A 大沥青路面 (y = 0.0m) + A 大坑 A Pit (y = -1.1m)
-  addPlatform(22, 8, 34, 38, 1.6, platFloorMat);                  // A 门外 + A 门小黑屋
-  addPlatform(34, -20, 49, 10, 0.02, asphaltMat);                 // A 大经典灰色沥青马路！
-  addRamp(34, 8, 40, 20, 0.0, 1.6, 'W', asphaltMat);              // 出 A 门下坡进入 A 大
-  addRamp(40, 10, 49, 20, -1.1, 0.0, 'N', darkWallMat);           // A 大坑斜坡下探 (-1.1m!)
-  addPlatform(38, 20, 49, 32, -1.1, darkWallMat);                 // A 大坑坑底 (A Pit!)
+  // A 门小黑屋 (y = 1.4m) -> 拐角出 A 门 -> A 大沥青路面 (y = 0.0m) + A 大坑 (y = -1.0m)
+  addPlatform(14, 8, 23, 32, 1.4, platFloorMat);                  // A 门外 + A 门小黑屋
+  addPlatform(26.5, -14, 33, 11, 0.02, asphaltMat);               // A 大经典灰色沥青马路（紧凑 6.5m 宽！）
+  addPlatform(22, 10.5, 33, 18, 0.02, asphaltMat);                // A 大拐角缓冲空地
+  addRamp(22, 10.5, 25, 14, 0.0, 1.4, 'W', asphaltMat);           // 出 A 门小坡
+  addRamp(25, 17, 33, 23, -1.0, 0.0, 'N', darkWallMat);           // A 大坑斜坡下探 (-1.0m!)
+  addPlatform(25, 23, 33, 31, -1.0, darkWallMat);                 // A 大坑坑底 (A Pit!)
 
-  // B 外 + B 二层隧道 (y = 1.8m) + B 暗道下坡至中路 + B 洞口下坡入 B 点
-  addPlatform(-49, 20, -30, 46, 1.8, platFloorMat);               // B 外空地
-  addPlatform(-49, -10, -30, 20, 1.6, darkWallMat);               // B 二层隧道 (Upper Tunnels)
-  addRamp(-30, -10, -14, -2, 0.5, 1.6, 'W', darkWallMat);         // B 暗道 (Lower Tunnels 连接中路!)
-  addRamp(-45, -16, -34, -10, 0.4, 1.6, 'S', darkWallMat);        // B 洞口下坡进入 B 点
+  // B 外 + B 二层隧道 (y = 1.4m) + B 暗道下坡入中路 + B 洞口入 B 点
+  addPlatform(-33, 15, -21, 32, 1.6, platFloorMat);               // B 外空地
+  addPlatform(-33, -8, -21, 15, 1.4, darkWallMat);                // B 二层隧道 (Upper Tunnels)
+  addRamp(-21, -7, -9, -2, 0.3, 1.4, 'W', darkWallMat);           // B 暗道 (Lower Tunnels 连接中路!)
+  addRamp(-30, -11, -24, -8, 0.4, 1.4, 'S', darkWallMat);         // B 洞口小坡入 B 点
 
-  // B 包点主地面 (y = 0.4m) + B 点后高台 Back Plat (y = 1.5m)
-  addPlatform(-49, -49, -24, -16, 0.4, sandFloorMat);             // B Site 主地面
-  addPlatform(-49, -49, -38, -36, 1.5, platFloorMat);             // B 点后高台 (Back Plat)
-  addRamp(-38, -46, -33, -36, 0.4, 1.5, 'W', platFloorMat);       // 上 B 点后高台坡道
+  // B 包点主地面 (y = 0.4m) + B 点后高台 Back Plat (y = 1.3m)
+  addPlatform(-33, -33, -16, -11, 0.4, sandFloorMat);             // B Site 主地面
+  addPlatform(-33, -33, -25, -24, 1.3, platFloorMat);             // B 点后高台 (Back Plat)
+  addRamp(-25, -31, -22, -24, 0.4, 1.3, 'W', platFloorMat);       // 上 B 点后高台坡道
 
-  // ==================== 2. Dust2 1:1 建筑围墙、双开门与通道 ====================
+  // ==================== 2. 紧凑 68m x 68m Dust2 建筑围墙、窄门与拐角遮挡 ====================
   // 外围高墙
-  addBlock(-50, -50, 50, -49, 10, sandstoneMat);
-  addBlock(-50, 49, 50, 50, 10, sandstoneMat);
-  addBlock(-50, -50, -49, 50, 10, sandstoneMat);
-  addBlock(49, -50, 50, 50, 10, sandstoneMat);
+  addBlock(-34, -34, 34, -33, 9.5, sandstoneMat);
+  addBlock(-34, 33, 34, 34, 9.5, sandstoneMat);
+  addBlock(-34, -34, -33, 34, 9.5, sandstoneMat);
+  addBlock(33, -34, 34, 34, 9.5, sandstoneMat);
 
-  // --- T 出生点与 CS2 标志性中路挡墙（开局 T 家看不到中门，绕过挡墙走到 z=34 边沿跳下 Suicide 暗道才能架中门！） ---
-  addBlock(-30, 22, -7, 34, 8.2, plasterMat);                     // Suicide 左侧砂岩楼
-  addBlock(1, 22, 12, 34, 8.2, plasterMat);                       // Suicide 右侧砂岩楼
-  // CS2 2021+ 中路视野挡墙（位于 z=37.0..38.6，与 z=34 跳台间留足 3m 宽过道，开局彻底挡住中门视野！）
-  addBlock(-9.5, 37.0, 3.5, 38.6, 5.2, sandstoneMat, false, 3.0);
-  // T家大拱门梁
-  const tArch = new THREE.Mesh(new THREE.BoxGeometry(10, 2.2, 2.2), sandstoneMat);
-  tArch.position.set(-3, 7.6, 33);
-  scene.add(tArch);
+  // --- T 家 Suicide 两侧建筑 + CS2 顶部悬空视野挡墙（开局站 T 家看不到中门，直走跳下暗道立刻看到中门，无需绕路！） ---
+  addBlock(-21, 14, -4.5, 24, 8.0, plasterMat);                   // Suicide 左侧砂岩楼
+  addBlock(0.5, 14, 10, 24, 8.0, plasterMat);                     // Suicide 右侧砂岩楼
+  // 悬空视线遮挡门楣（y=3.15..8.5m）：站或蹲在 T 家(视线3.85~4.42m)均完全看不到中门，直走跳下 Suicide(头顶2.75m)直接从下方穿行并看到中门！
+  addBlock(-5.5, 19.5, 1.5, 21.5, 5.35, sandstoneMat, false, 3.15);
 
-  // --- 西侧建筑（分隔 B 隧道 与 中路，保留南通道 z:34..48 和 B 暗道 z:-10..-2） ---
-  addBlock(-30, -2, -18, 22, 8.5, sandstoneMat);                  // B 隧道东侧主楼
-  addBlock(-30, -18, -14, -10, 8.5, sandstoneMat);                // B 暗道北侧大楼
+  // --- 西侧建筑（分隔 B 隧道 与 中路，保留南通道与 B 暗道 z:-7..-2） ---
+  addBlock(-21, -2, -11, 15, 8.2, sandstoneMat);                  // B 隧道东侧主楼
+  addBlock(-21, -13, -9, -7, 8.2, sandstoneMat);                  // B 暗道北侧大楼
 
-  // B 隧道顶棚 + 隧道暖光吊灯（还原幽暗的 B 二层质感）
-  const bTunRoof = new THREE.Mesh(new THREE.BoxGeometry(20, 0.6, 32), darkWallMat);
-  bTunRoof.position.set(-39.5, 5.6, 5);
+  // B 隧道顶棚 + 暖黄隧道吊灯
+  const bTunRoof = new THREE.Mesh(new THREE.BoxGeometry(13, 0.5, 24), darkWallMat);
+  bTunRoof.position.set(-27, 5.0, 3.5);
   scene.add(bTunRoof);
-  [-6, 4, 14].forEach((lz) => {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 0.55), new THREE.MeshBasicMaterial({ color: 0xffd580 }));
-    lamp.position.set(-39, 5.2, lz);
+  [-4, 4, 11].forEach((lz) => {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 0.45), new THREE.MeshBasicMaterial({ color: 0xffd580 }));
+    lamp.position.set(-27, 4.7, lz);
     scene.add(lamp);
   });
 
-  // B 洞口北墙（z=-16，留 B 洞口 x:-45..-35）
-  addBlock(-49, -17, -45, -15, 7.2, darkWallMat);
-  addBlock(-35, -17, -24, -15, 7.2, darkWallMat);
+  // B 洞口北墙（z=-10，留紧实 B 洞出口 x:-29.5..-24.5）
+  addBlock(-33, -11, -29.5, -9, 6.8, darkWallMat);
+  addBlock(-24.5, -11, -16, -9, 6.8, darkWallMat);
 
-  // B 点东墙（分隔 B 点与 CT 中路，留 B 门 z:-24..-18 和 B 狗洞/窗 z:-36..-30）
-  addBlock(-25, -30, -23, -24, 7.5, sandstoneMat);
-  addBlock(-25, -36, -23, -30, 1.35, darkWallMat, true, 0);       // B 窗台矮墙（可架枪对射！）
-  addBlock(-25, -49, -23, -36, 7.5, sandstoneMat);
-  // B 门经典斜开双扇木门
-  const bDoor1 = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.6, 2.3), doorMat);
-  bDoor1.position.set(-23.2, 2.2, -23.0);
-  bDoor1.rotation.y = 0.55;
+  // B 点东墙（B 门 z:-17..-13.5 + B 窗可架枪矮墙 z:-24..-20.5）
+  addBlock(-17, -20.5, -15.5, -17, 7.0, sandstoneMat);
+  addBlock(-17, -24, -15.5, -20.5, 1.35, darkWallMat, true, 0);   // B 窗台
+  addBlock(-17, -33, -15.5, -24, 7.0, sandstoneMat);
+  const bDoor1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.4, 1.9), doorMat);
+  bDoor1.position.set(-15.6, 2.0, -16.2); bDoor1.rotation.y = 0.55;
   scene.add(bDoor1);
 
-  // --- 中路与中门（Mid Doors：两侧墙体严丝合缝无任何空白，仅正中双开厚木门通行与留缝！） ---
-  addBlock(-24, -22, -2.5, -20, 7.2, sandstoneMat);               // 中门西墙（紧贴左门框，无侧缝）
-  addBlock(1.7, -22, 6.2, -20, 7.2, sandstoneMat);                // 中门东墙（紧贴右门框，无侧缝）
-  // 中门双扇厚木门（左右各紧贴门框，中间留经典垂直狙击/穿行门缝 x ∈ [-1.15, 0.35]）
-  addBlock(-2.5, -21.9, -1.15, -20.1, 4.4, doorMat, false, 0);
-  addBlock(0.35, -21.9, 1.7, -20.1, 4.4, doorMat, false, 0);
-  // 两扇微微斜开的视觉门板（还原真实 Dust2 中门错位狙击缝）
-  const midDoorFlapL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.3, 1.35), doorMat);
-  midDoorFlapL.position.set(-1.35, 2.15, -22.3); midDoorFlapL.rotation.y = 0.35;
+  // --- 中门（Mid Doors：两侧墙体严丝合缝无任何空白，仅正中紧实双开木门！） ---
+  addBlock(-16, -15, -2.0, -13.4, 7.0, sandstoneMat);             // 中门西墙（紧贴左门框）
+  addBlock(1.0, -15, 4.2, -13.4, 7.0, sandstoneMat);              // 中门东墙（紧贴右门框）
+  addBlock(-2.0, -14.9, -1.1, -13.5, 4.2, doorMat, false, 0);     // 左厚木门
+  addBlock(0.1, -14.9, 1.0, -13.5, 4.2, doorMat, false, 0);       // 右厚木门（中间留 1.2m 紧实穿行/狙击缝！）
+  const midDoorFlapL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.1, 1.15), doorMat);
+  midDoorFlapL.position.set(-1.25, 2.05, -15.3); midDoorFlapL.rotation.y = 0.35;
   scene.add(midDoorFlapL);
-  const midDoorFlapR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.3, 1.35), doorMat);
-  midDoorFlapR.position.set(0.55, 2.15, -19.7); midDoorFlapR.rotation.y = 0.35;
+  const midDoorFlapR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.1, 1.15), doorMat);
+  midDoorFlapR.position.set(0.25, 2.05, -13.1); midDoorFlapR.rotation.y = 0.35;
   scene.add(midDoorFlapR);
-  const midDoorTop = new THREE.Mesh(new THREE.BoxGeometry(5.0, 2.8, 2.2), sandstoneMat);
-  midDoorTop.position.set(-0.4, 5.8, -21);
+  const midDoorTop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.8, 1.8), sandstoneMat);
+  midDoorTop.position.set(-0.5, 5.6, -14.2);
   scene.add(midDoorTop);
 
-  // --- 东侧建筑与全封闭 A 门小黑屋（必须进小黑屋并穿过 A 门才能进入 A 大，四周无任何漏洞！） ---
-  addBlock(14, 2, 22, 28, 8.5, plasterMat);                       // A 小道与 A 门外之间的大楼
-  addBlock(14, -18, 28, 2, 8.5, plasterMat);                      // A 小道东侧与 A 大西侧之间的大楼
-  addBlock(22, 2, 35, 9, 7.2, darkWallMat);                       // A 门北墙（严密封死 A 门与中路/A 大的北侧缝隙）
-  addBlock(33, 17, 35, 49, 7.2, sandstoneMat);                    // A 门南东高墙（一直封到南外墙 z=49，杜绝绕过 A 门直接进 A 大/A 坑！）
-  // A 门小黑屋 T 侧入口墙（z=22，仅留 T 侧入口 x ∈ [24.5, 30.5]）
-  addBlock(21, 21, 24.5, 23, 6.2, darkWallMat);
-  addBlock(30.5, 21, 35, 23, 6.2, darkWallMat);
-  // A 门东侧出 A 大门框（z:9..10.4 与 z:16.6..17 封实，中间 z ∈ [10.4, 16.6] 为蓝色双开 A 门）
-  addBlock(33, 9, 35, 10.4, 6.2, darkWallMat);
-  addBlock(33, 16.6, 35, 17, 6.2, darkWallMat);
-  const longRoof = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.5, 14.5), darkWallMat);
-  longRoof.position.set(28, 6.0, 15.2);
+  // --- 东侧大楼 + 紧凑 A 门小黑屋 + 真实 L 型 A 大拐角遮挡（出 A 门第一眼被拐角楼挡住，绝对看不到蓝车！） ---
+  addBlock(9.5, 8, 14.5, 21, 8.2, plasterMat);                    // A 小道与 A 门外之间的大楼
+  // 关键！A 大拐角大楼向东突出至 x=26.5 (z:-12..10.8)，彻底挡住从 A 门(x=22, z=12)直看蓝车(31,-5)与 A 点的视野！
+  addBlock(9.5, -12, 26.5, 10.8, 8.2, plasterMat);
+  // A 门南东封堵高墙（一直封死到南外墙 z=33，必须走小黑屋出 A 门！）
+  addBlock(21.5, 13.2, 23.0, 33, 7.2, sandstoneMat);
+  // A 门小黑屋 T 侧入口墙（z=16，留紧凑入口 x ∈ [16.5, 19.5]）
+  addBlock(14, 15.5, 16.5, 17, 6.0, darkWallMat);
+  addBlock(19.5, 15.5, 22, 17, 6.0, darkWallMat);
+  const longRoof = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.5, 8.2), darkWallMat);
+  longRoof.position.set(18.2, 5.4, 12.6);
   scene.add(longRoof);
 
-  // A 门经典蓝铁门扇（Long Blue Doors，紧贴门框向外微开！）
-  const longDoor1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.8, 2.2), blueDoorMat);
-  longDoor1.position.set(35.2, 3.4, 10.6); longDoor1.rotation.y = -0.52;
+  // 紧凑蓝色双开 A 门（仅 2.4m 宽 z ∈ [10.8, 13.2]，还原 CS2 窄门压迫感！）
+  const longDoor1 = new THREE.Mesh(new THREE.BoxGeometry(0.20, 3.4, 1.25), blueDoorMat);
+  longDoor1.position.set(23.15, 2.4, 11.05); longDoor1.rotation.y = -0.58;
   scene.add(longDoor1);
-  const longDoor2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.8, 2.2), blueDoorMat);
-  longDoor2.position.set(35.2, 3.4, 16.4); longDoor2.rotation.y = 0.52;
+  const longDoor2 = new THREE.Mesh(new THREE.BoxGeometry(0.20, 3.4, 1.25), blueDoorMat);
+  longDoor2.position.set(23.15, 2.4, 12.95); longDoor2.rotation.y = 0.58;
   scene.add(longDoor2);
+  const longDoorTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.5, 3.2), darkWallMat);
+  longDoorTop.position.set(22.2, 5.2, 12.0);
+  scene.add(longDoorTop);
 
-  // CT 出生点与 A 点高台间的外墙（留 CT 出生点西接 CT 中路 x=6，东接 A 大交叉口 x=30）
-  addBlock(6, -38, 24, -36, 7.5, sandstoneMat);                   // CT 出生点北墙
-  // CT 出生点上方经典 A 小道视觉天桥拱廊 + 小道防护矮栏
-  const ctBridge = new THREE.Mesh(new THREE.BoxGeometry(10, 1.1, 4.2), sandstoneMat);
-  ctBridge.position.set(19, 5.4, -26.5);
+  // CT 出生点北墙 & A 小道护栏矮墙 & 过街拱桥
+  addBlock(4, -27, 18, -25.5, 7.0, sandstoneMat);
+  const ctBridge = new THREE.Mesh(new THREE.BoxGeometry(7.5, 1.0, 3.2), sandstoneMat);
+  ctBridge.position.set(13.5, 4.9, -19.5);
   scene.add(ctBridge);
-  addBlock(6, -18, 6.45, 2, 0.95, darkWallMat, true, 2.4);        // A 小道俯瞰中路护栏矮墙（可架枪！）
+  addBlock(4, -13, 4.45, 3, 0.92, darkWallMat, true, 2.0);        // A 小道俯瞰中路护栏矮墙
 
-  // ==================== 3. Dust2 经典标志掩体（Xbox / A三箱 / 3D蓝车 / B箱 / 3D B车 / 棕榈树） ====================
-  addBlock(1.2, -5.8, 4.2, -2.8, 2.0, crateMat, true, 0.8);       // 中路 Xbox（A小道下方标志木箱）
-  addBlock(32, -41, 35.2, -37.8, 2.0, crateMat, true, 3.0);       // A 点双箱/三箱主箱
-  addBlock(35.2, -41, 37.5, -38.8, 1.35, greenBoxMat, true, 3.0); // A 点矮绿箱
-  addBlock(26.5, -45.5, 29.2, -42.8, 1.85, crateMat, true, 3.0);  // A 点忍者/默认箱
-  addDust2Car(46.5, 0, -2.0, 0.14, 0x265480);                     // A 大标志 3D 蓝车 (Blue Car!)
-  addBlock(35.5, -13, 38.5, -10, 1.65, greenBoxMat, true, 0);     // A 大中段军用绿箱
-  addBlock(-38, -33, -34.5, -29.5, 2.05, crateMat, true, 0.4);    // B 点中心双堆箱
-  addBlock(-31.5, -39, -28.5, -36, 1.8, greenBoxMat, true, 0.4);  // B 点大箱 (Big Box)
-  addDust2Car(-46.2, 0.4, -19.5, -0.22, 0x526478);                // B 点 3D 汽车 (B Car!)
-  addBlock(-9, -31, -6, -28.5, 1.75, crateMat, true, 0);          // CT 中路掩体箱
+  // ==================== 3. 紧凑 Dust2 经典掩体（Xbox / A箱 / 3D蓝车 / B箱 / B车 / 棕榈树） ====================
+  addBlock(0.6, -4.5, 3.2, -1.8, 1.9, crateMat, true, 0.6);       // 中路 Xbox
+  addBlock(23.5, -28.5, 26.2, -25.8, 1.9, crateMat, true, 2.6);   // A 点双箱主箱
+  addBlock(26.2, -28.5, 28.0, -26.8, 1.25, greenBoxMat, true, 2.6);// A 点矮绿箱
+  addBlock(19.2, -31.2, 21.5, -29.0, 1.75, crateMat, true, 2.6);  // A 点默认/忍者箱
+  addDust2Car(31.2, 0, -5.0, 0.12, 0x265480);                     // A 大蓝车（必须绕过 A 大拐角才看得到！）
+  addBlock(26.8, 14.4, 29.2, 16.6, 1.75, greenBoxMat, true, 0);   // A 大蓝箱掩体 (Long Blue Box!)
+  addBlock(-25.5, -22.5, -22.8, -19.8, 1.95, crateMat, true, 0.4);// B 点中心双堆箱
+  addBlock(-21.2, -27.5, -18.8, -25.2, 1.7, greenBoxMat, true, 0.4);// B 点大箱
+  addDust2Car(-31.2, 0.4, -14.2, -0.18, 0x526478);                // B 点汽车
+  addBlock(-10.5, -24.0, -8.2, -21.8, 1.65, crateMat, true, 0);   // CT 中路掩体箱
 
-  // 标志性沙漠棕榈树（T 家 / Top Mid / A 门外）
-  addPalmTree(-19, 3.0, 44, 6.8);
-  addPalmTree(9, 3.0, 45, 6.4);
-  addPalmTree(11, 1.6, 18, 6.0);
-  addPalmTree(23, 1.6, 36, 6.5);
+  // 沙漠棕榈树
+  addPalmTree(-13, 2.8, 30, 5.8);
+  addPalmTree(7, 2.8, 31, 5.6);
+  addPalmTree(7.5, 1.2, 12.5, 5.2);
+  addPalmTree(16, 1.4, 28, 5.8);
 
-  // 经典 Dust2 墙面红漆涂鸦路标
-  addWallSign('← B', -18, 5.2, 34.15, 0);
-  addWallSign('A →', 8, 5.2, 34.15, 0);
-  addWallSign('GOOSE', 45, 5.6, -48.8, 0, '#991b1b');
-  addWallSign('A SITE', 35, 6.2, -48.8, 0);
-  addWallSign('B SITE', -36, 3.8, -48.8, 0);
-  addWallSign('A →', 13.85, 4.6, -12, -Math.PI / 2);
-  addWallSign('← B', -22.8, 3.4, -27, Math.PI / 2);
-  addWallSign('LONG A', 34, 4.4, 7.1, 0, '#b45309');
+  // 经典墙面涂鸦路标
+  addWallSign('← B', -13, 4.6, 24.15, 0);
+  addWallSign('A →', 6, 4.6, 24.15, 0);
+  addWallSign('GOOSE', 30.5, 5.0, -32.85, 0, '#991b1b');
+  addWallSign('A SITE', 25, 5.4, -32.85, 0);
+  addWallSign('B SITE', -24, 3.6, -32.85, 0);
+  addWallSign('A →', 9.35, 4.2, -6, -Math.PI / 2);
+  addWallSign('← B', -15.35, 3.2, -18, Math.PI / 2);
+  addWallSign('LONG A', 24.5, 4.2, 10.7, 0, '#b45309');
 
-  // ==================== 4. A / B 下包区（精确对齐 A 点高台 3.0m 与 B 点 0.4m） ====================
+  // ==================== 4. A / B 下包区 ====================
   const BOMBSITES = {
-    A: { name: 'A 包点', minX: 28, maxX: 43, minZ: -46, maxZ: -34, y: 3.02 },
-    B: { name: 'B 包点', minX: -44, maxX: -28, minZ: -42, maxZ: -25, y: 0.42 },
+    A: { name: 'A 包点', minX: 20, maxX: 31, minZ: -31.5, maxZ: -23, y: 2.62 },
+    B: { name: 'B 包点', minX: -30.5, maxX: -18.5, minZ: -29, maxZ: -17, y: 0.42 },
   };
   Object.entries(BOMBSITES).forEach(([key, s]) => {
     const pad = new THREE.Mesh(
@@ -1036,35 +1029,37 @@
     droppedWeapons.push({ weaponId, mesh: g, x, z });
   }
 
-  // ==================== Dust2 经典报点名 & 碰撞解析 ====================
+  // ==================== 紧凑 68m Dust2 经典报点名 & 碰撞解析（支持悬空门楣穿行） ====================
   function getCalloutName(x, z) {
-    if (z >= 34 && x >= -24 && x <= 14) return 'T 出生点 (T Spawn)';
-    if (x >= -7 && x <= 1 && z >= 22 && z < 34) return '中路狙台 (Suicide)';
-    if (x >= 24 && z <= -32) return x >= 41 ? 'A 点鹅位 (Goose)' : 'A 包点 (A Site)';
-    if (x >= 32 && z > -32 && z <= -18) return 'A 斜坡 (A Ramp)';
-    if (x >= 38 && z >= 12) return 'A 大坑 (A Pit)';
-    if (x >= 33 && z > -18 && z < 12) return 'A 大道 (Long A)';
-    if (x >= 22 && x < 34 && z >= 8 && z <= 22) return 'A 门小黑屋 (Long Doors)';
-    if (x >= 12 && x < 34 && z > 22) return 'A 门外 (Outside Long)';
-    if (x >= 6 && x < 26 && z <= -16 && z >= -26) return 'A 小道 (Short A)';
-    if (x >= 6 && x <= 14 && z > -16 && z <= 6) return 'A 小道直廊 (Catwalk)';
-    if (x >= 6 && x <= 30 && z < -26 && z >= -37) return 'CT 出生点 (CT Spawn)';
-    if (x < 6 && x > -24 && z <= -21) return 'CT 中路 (CT Mid)';
-    if (x <= -38 && z <= -36) return 'B 点后高台 (Back Plat)';
-    if (x <= -24 && z <= -16) return 'B 包点 (B Site)';
-    if (x < -14 && x > -30 && z >= -10 && z <= -2) return 'B 暗道 (Lower Tunnels)';
-    if (x <= -30 && z > -16 && z <= 20) return 'B 二层隧道 (Upper Tunnels)';
-    if (x <= -24 && z > 20) return 'B 隧道外 (Outside Tunnels)';
-    if (z >= 6 && z <= 22) return '中路上段 (Top Mid)';
+    if (z >= 24 && x >= -16 && x <= 11) return 'T 出生点 (T Spawn)';
+    if (x >= -4.5 && x <= 0.5 && z >= 14 && z < 24) return '中路暗道 (Suicide)';
+    if (x >= 18 && z <= -22) return x >= 28 ? 'A 点鹅位 (Goose)' : 'A 包点 (A Site)';
+    if (x >= 24 && z > -22 && z <= -14) return 'A 斜坡 (A Ramp)';
+    if (x >= 25 && z >= 17) return 'A 大坑 (A Pit)';
+    if (x >= 22 && z > 10 && z < 17) return 'A 大拐角 (Long Corner)';
+    if (x >= 26 && z > -14 && z <= 10) return 'A 大道 (Long A)';
+    if (x >= 14 && x < 22 && z >= 8 && z <= 16) return 'A 门小黑屋 (Long Doors)';
+    if (x >= 10 && x < 22 && z > 16) return 'A 门外 (Outside Long)';
+    if (x >= 4 && x < 18 && z <= -12 && z >= -19) return 'A 小道 (Short A)';
+    if (x >= 4 && x <= 9.5 && z > -12 && z <= 5) return 'A 小道直廊 (Catwalk)';
+    if (x >= 4 && x <= 21 && z < -18 && z >= -26) return 'CT 出生点 (CT Spawn)';
+    if (x < 4 && x > -16 && z <= -14.5) return 'CT 中路 (CT Mid)';
+    if (x <= -25 && z <= -24) return 'B 点后高台 (Back Plat)';
+    if (x <= -16 && z <= -11) return 'B 包点 (B Site)';
+    if (x < -9 && x > -21 && z >= -7 && z <= -2) return 'B 暗道 (Lower Tunnels)';
+    if (x <= -21 && z > -11 && z <= 15) return 'B 二层隧道 (Upper Tunnels)';
+    if (x <= -16 && z > 15) return 'B 隧道外 (Outside Tunnels)';
+    if (z >= 5 && z <= 14) return '中路上段 (Top Mid)';
     return '中路 (Middle)';
   }
 
   function resolveHorizontalCollision(pos, radius, feetY = 0) {
-    pos.x = THREE.MathUtils.clamp(pos.x, -49 + radius, 49 - radius);
-    pos.z = THREE.MathUtils.clamp(pos.z, -49 + radius, 49 - radius);
+    pos.x = THREE.MathUtils.clamp(pos.x, -33 + radius, 33 - radius);
+    pos.z = THREE.MathUtils.clamp(pos.z, -33 + radius, 33 - radius);
     for (let pass = 0; pass < 2; pass++) {
       for (const b of wallColliders) {
-        if (feetY >= b.maxY - 0.15) continue; // 可以站上矮箱子
+        // 可站上矮箱子，且可从悬空门楣(如 T 家暗道上方挡墙)下方直接穿行！
+        if (feetY >= b.maxY - 0.15 || feetY + 1.75 <= b.minY) continue;
         const cx = Math.max(b.minX, Math.min(pos.x, b.maxX));
         const cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
         const dx = pos.x - cx;
@@ -1099,36 +1094,35 @@
     return null;
   }
 
-  // ==================== 1:1 Dust2 全路点导航图 ====================
+  // ==================== 紧凑 68m Dust2 全路点导航图 ====================
   const WAYPOINTS = [
-    { id: 't_spawn',    x: -4,  z: 42,  links: ['t_east', 't_west'] },
-    { id: 't_east',     x: 7,   z: 36,  links: ['t_spawn', 'suicide', 'out_long'] },
-    { id: 't_west',     x: -14, z: 36,  links: ['t_spawn', 'suicide', 'out_btun'] },
-    { id: 'suicide',    x: -3,  z: 27,  links: ['t_east', 't_west', 'top_mid'] },
-    { id: 'top_mid',    x: -3,  z: 14,  links: ['suicide', 'mid_center', 'cat_ramp'] },
-    { id: 'mid_center', x: -1,  z: -6,  links: ['top_mid', 'lower_tun', 'mid_door'] },
-    { id: 'mid_door',   x: -0.4,z: -21, links: ['mid_center', 'ct_mid'] },
-    { id: 'ct_mid',     x: -8,  z: -28, links: ['mid_door', 'ct_spawn', 'b_doors'] },
-    { id: 'ct_spawn',   x: 16,  z: -31, links: ['ct_mid', 'a_cross'] },
-    { id: 'a_cross',    x: 36,  z: -26, links: ['ct_spawn', 'a_long', 'a_ramp'] },
-    { id: 'a_ramp',     x: 41,  z: -28, links: ['a_cross', 'a_site', 'a_plant'] },
-    { id: 'a_site',     x: 34,  z: -36, links: ['a_ramp', 'a_plant', 'short_a'] },
-    { id: 'a_plant',    x: 39,  z: -42, links: ['a_site', 'a_ramp'] },
-    { id: 'cat_ramp',   x: 10,  z: 6,   links: ['top_mid', 'catwalk'] },
-    { id: 'catwalk',    x: 10,  z: -12, links: ['cat_ramp', 'short_a'] },
-    { id: 'short_a',    x: 22,  z: -22, links: ['catwalk', 'a_site'] },
-    { id: 'out_long',   x: 26,  z: 32,  links: ['t_east', 'long_in'] },
-    { id: 'long_in',    x: 27.5,z: 22,  links: ['out_long', 'long_room'] },
-    { id: 'long_room',  x: 28,  z: 14,  links: ['long_in', 'long_door'] },
-    { id: 'long_door',  x: 37,  z: 13.5,links: ['long_room', 'a_long'] },
-    { id: 'a_long',     x: 41,  z: -4,  links: ['long_door', 'a_cross'] },
-    { id: 'out_btun',   x: -36, z: 36,  links: ['t_west', 'up_btun'] },
-    { id: 'up_btun',    x: -39, z: 6,   links: ['out_btun', 'lower_tun', 'b_exit'] },
-    { id: 'lower_tun',  x: -22, z: -6,  links: ['up_btun', 'mid_center'] },
-    { id: 'b_exit',     x: -40, z: -13, links: ['up_btun', 'b_site'] },
-    { id: 'b_site',     x: -38, z: -26, links: ['b_exit', 'b_plant', 'b_doors'] },
-    { id: 'b_plant',    x: -36, z: -36, links: ['b_site', 'b_doors'] },
-    { id: 'b_doors',    x: -24, z: -21, links: ['b_site', 'b_plant', 'ct_mid'] },
+    { id: 't_spawn',    x: -2,   z: 28,   links: ['suicide', 'out_btun', 'out_long'] },
+    { id: 'suicide',    x: -2,   z: 19,   links: ['t_spawn', 'top_mid'] },
+    { id: 'top_mid',    x: -2,   z: 9.5,  links: ['suicide', 'mid_center', 'cat_ramp'] },
+    { id: 'mid_center', x: -1.5, z: -4,   links: ['top_mid', 'lower_tun', 'mid_door'] },
+    { id: 'mid_door',   x: -0.5, z: -14.2,links: ['mid_center', 'ct_mid'] },
+    { id: 'ct_mid',     x: -4.5, z: -19,  links: ['mid_door', 'ct_spawn', 'b_doors'] },
+    { id: 'ct_spawn',   x: 11,   z: -22,  links: ['ct_mid', 'a_cross'] },
+    { id: 'a_cross',    x: 28,   z: -18,  links: ['ct_spawn', 'a_long', 'a_ramp'] },
+    { id: 'a_ramp',     x: 29.5, z: -20,  links: ['a_cross', 'a_site', 'a_plant'] },
+    { id: 'a_site',     x: 25,   z: -24.8,links: ['a_ramp', 'a_plant', 'short_a'] },
+    { id: 'a_plant',    x: 27.5, z: -30.2,links: ['a_site', 'a_ramp'] },
+    { id: 'cat_ramp',   x: 6.8,  z: 5,    links: ['top_mid', 'catwalk'] },
+    { id: 'catwalk',    x: 6.8,  z: -8,   links: ['cat_ramp', 'short_a'] },
+    { id: 'short_a',    x: 15,   z: -16,  links: ['catwalk', 'a_site'] },
+    { id: 'out_long',   x: 17,   z: 26,   links: ['t_spawn', 'long_in'] },
+    { id: 'long_in',    x: 18,   z: 16,   links: ['out_long', 'long_room'] },
+    { id: 'long_room',  x: 18.5, z: 12,   links: ['long_in', 'long_door'] },
+    { id: 'long_door',  x: 24.5, z: 12,   links: ['long_room', 'long_turn'] },
+    { id: 'long_turn',  x: 30.2, z: 11.8, links: ['long_door', 'a_long'] },
+    { id: 'a_long',     x: 28.2, z: -4,   links: ['long_turn', 'a_cross'] },
+    { id: 'out_btun',   x: -26,  z: 26,   links: ['t_spawn', 'up_btun'] },
+    { id: 'up_btun',    x: -27,  z: 4,    links: ['out_btun', 'lower_tun', 'b_exit'] },
+    { id: 'lower_tun',  x: -15,  z: -4.5, links: ['up_btun', 'mid_center'] },
+    { id: 'b_exit',     x: -27,  z: -9.5, links: ['up_btun', 'b_site'] },
+    { id: 'b_site',     x: -26,  z: -18,  links: ['b_exit', 'b_plant', 'b_doors'] },
+    { id: 'b_plant',    x: -25,  z: -25,  links: ['b_site', 'b_doors'] },
+    { id: 'b_doors',    x: -16,  z: -15,  links: ['b_site', 'b_plant', 'ct_mid'] },
   ];
   const wpMap = Object.create(null);
   WAYPOINTS.forEach((w) => { wpMap[w.id] = w; });
@@ -1406,21 +1400,21 @@
     disposeBots();
     const enemySide = state.playerSide === 'T' ? 'CT' : 'T';
 
-    // 1:1 Dust2 经典防守站位（2A + 1中门/小道 + 2B）与 T 进攻点位
+    // 紧凑 68m Dust2 经典防守站位与进攻出生点
     const ctAssignments = [
-      { x: 39,  z: -42, goal: 'a_site' },   // A 点鹅位/斜坡
-      { x: 26,  z: -34, goal: 'short_a' },  // A 小道守点
-      { x: -6,  z: -28, goal: 'ct_mid' },   // 中门狙位
-      { x: -41, z: -41, goal: 'b_site' },   // B 点后高台
-      { x: -29, z: -26, goal: 'b_doors' },  // B 门/B洞防守
+      { x: 29,   z: -30.2,goal: 'a_site' },   // A 点鹅位/斜坡
+      { x: 19,   z: -24, goal: 'short_a' },  // A 小道守点
+      { x: -4.5, z: -20, goal: 'ct_mid' },   // 中门狙位
+      { x: -28,  z: -28, goal: 'b_site' },   // B 点后高台
+      { x: -19,  z: -18, goal: 'b_doors' },  // B 门防守
     ];
     const tSiteChoice = Math.random() < 0.5 ? 'A' : 'B';
     const tAssignments = [
-      { x: -10, z: 42, goal: tSiteChoice === 'A' ? 'a_plant' : 'b_plant', carrier: true },
-      { x: -5,  z: 43, goal: tSiteChoice === 'A' ? 'a_site' : 'b_site' },
-      { x: 0,   z: 42, goal: tSiteChoice === 'A' ? 'a_long' : 'b_exit' },
-      { x: 5,   z: 43, goal: 'mid_center' },
-      { x: -14, z: 43, goal: tSiteChoice === 'A' ? 'short_a' : 'b_doors' },
+      { x: -8, z: 29, goal: tSiteChoice === 'A' ? 'a_plant' : 'b_plant', carrier: true },
+      { x: -4, z: 30, goal: tSiteChoice === 'A' ? 'a_site' : 'b_site' },
+      { x: 1,  z: 29, goal: tSiteChoice === 'A' ? 'a_long' : 'b_exit' },
+      { x: 5,  z: 30, goal: 'mid_center' },
+      { x: -11,z: 30, goal: tSiteChoice === 'A' ? 'short_a' : 'b_doors' },
     ];
     const list = enemySide === 'CT' ? ctAssignments : tAssignments;
 
@@ -1629,7 +1623,7 @@
     if (state.phase === 'freeze') return true;
     if (state.phase === 'live' && state.buyElapsed <= CONFIG.buyWindowSec) {
       const p = camera.position;
-      return state.playerSide === 'T' ? p.z > 30 : (p.z < -24 && p.x > 0 && p.x < 32);
+      return state.playerSide === 'T' ? p.z > 22 : (p.z < -17 && p.x > 2 && p.x < 22);
     }
     return false;
   }
@@ -1777,16 +1771,16 @@
     cs2VitalsCard.classList.toggle('ct-theme', isCT);
     cs2AmmoCard.classList.toggle('ct-theme', isCT);
 
-    // 1:1 Dust2 出生点坐标与朝向（T 家出生在 CS2 中路挡墙后方，开局看不到中门）
+    // 紧凑 68m Dust2 出生点（T 家出生在 Suicide 跳台后方，开局被悬空墙遮挡中门，直走即可跳下暗道！）
     if (state.playerSide === 'T') {
-      const fy = getFloorY(-3, 43);
+      const fy = getFloorY(-2, 28.5);
       state.playerFeetY = fy;
-      camera.position.set(-3, fy + CONFIG.standEye, 43);
+      camera.position.set(-2, fy + CONFIG.standEye, 28.5);
       state.yaw = 0;
     } else {
-      const fy = getFloorY(16, -31);
+      const fy = getFloorY(11, -22);
       state.playerFeetY = fy;
-      camera.position.set(16, fy + CONFIG.standEye, -31);
+      camera.position.set(11, fy + CONFIG.standEye, -22);
       state.yaw = Math.PI * 0.5;
     }
     state.pitch = 0;
@@ -2385,18 +2379,17 @@
     }
   }
 
-  // ==================== 左上角 1:1 CS2 Dust2 实时战术雷达 ====================
+  // ==================== 左上角 68m 紧凑 CS2 Dust2 实时战术雷达 ====================
   function renderRadar() {
     const W = radarCanvas.width, H = radarCanvas.height;
-    const toX = (x) => ((x + 50) / 100) * W;
-    const toY = (z) => ((z + 50) / 100) * H;
+    const toX = (x) => ((x + 34) / 68) * W;
+    const toY = (z) => ((z + 34) / 68) * H;
 
     radarCtx.fillStyle = '#111824';
     radarCtx.fillRect(0, 0, W, H);
 
-    // 可行走地面底层（砂石色）+ 高台区域（更亮色区分高低差）
     radarCtx.fillStyle = '#2a3342';
-    radarCtx.fillRect(toX(-49), toY(-49), toX(49) - toX(-49), toY(49) - toY(-49));
+    radarCtx.fillRect(toX(-33), toY(-33), toX(33) - toX(-33), toY(33) - toY(-33));
 
     radarCtx.fillStyle = '#364357';
     for (const f of floorZones) {
@@ -2404,10 +2397,10 @@
       radarCtx.fillRect(toX(f.x1), toY(f.z1), toX(f.x2) - toX(f.x1), toY(f.z2) - toY(f.z1));
     }
 
-    // 建筑墙体（深色剪影）
+    // 建筑墙体（跳过悬空门楣，让雷达清楚看到 Suicide 暗道连通！）
     radarCtx.fillStyle = '#0c1017';
     for (const b of wallColliders) {
-      if (b.isCrate) continue;
+      if (b.isCrate || b.minY >= 3.0) continue;
       radarCtx.fillRect(toX(b.minX), toY(b.minZ), toX(b.maxX) - toX(b.minX), toY(b.maxZ) - toY(b.minZ));
     }
 
