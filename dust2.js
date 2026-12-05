@@ -1481,13 +1481,13 @@
     disposeBots();
     const enemySide = state.playerSide === 'T' ? 'CT' : 'T';
 
-    // 紧凑 68m Dust2 经典防守站位与进攻出生点
+    // 严格还原 CS2：所有 5 名人机开局全部出生在各自老家（CT 警家 / T 匪家），开局后再奔赴各自防守/进攻点位！
     const ctAssignments = [
-      { x: 29,   z: -30.2, goal: 'a_site' },      // A 点鹅位/斜坡
-      { x: 19.5, z: -26.0, goal: 'short_bridge' },// A 小道守点
-      { x: -4.5, z: -19.5, goal: 'ct_mid' },      // 中门狙位
-      { x: -28,  z: -28,   goal: 'b_site' },      // B 点后高台
-      { x: -19,  z: -18,   goal: 'b_doors' },     // B 门防守
+      { x: 13.8, z: -20.0, goal: 'a_site' },      // 警家出发 -> 下穿隧道 -> A 斜坡守 A 包点
+      { x: 13.8, z: -23.0, goal: 'a_long' },      // 警家出发 -> 下穿隧道 -> 前压 A 大
+      { x: 10.5, z: -21.5, goal: 'ct_mid' },      // 警家出发 -> 架 CT 中路/中门
+      { x: 7.2,  z: -20.0, goal: 'b_site' },      // 警家出发 -> 过中门进 B 包点
+      { x: 7.2,  z: -23.2, goal: 'b_doors' },     // 警家出发 -> 过中门守 B 门
     ];
     const tSiteChoice = Math.random() < 0.5 ? 'A' : 'B';
     const tAssignments = [
@@ -1507,7 +1507,7 @@
       if (buyArmor) profile.money = Math.max(0, profile.money - (profile.money >= 1000 ? 1000 : 650));
 
       const root = new THREE.Group();
-      root.position.set(cfg.x, getFloorY(cfg.x, cfg.z), cfg.z);
+      root.position.set(cfg.x, getFloorY(cfg.x, cfg.z, enemySide === 'CT' ? 0 : 2.8), cfg.z);
       const bodyPivot = new THREE.Group();
       root.add(bodyPivot);
 
